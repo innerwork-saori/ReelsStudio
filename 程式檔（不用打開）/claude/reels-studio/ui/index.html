@@ -183,6 +183,16 @@
   .welcome-steps li { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 18px; margin: 0 0 10px; }
   .welcome-steps li b { display: block; font-size: 19px; }
   .welcome-steps li span { color: var(--muted); }
+  .wq h2 { font-size: 20px; margin: 18px 0 8px; }
+  .wopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .wopt { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 16px;
+    font: inherit; color: inherit; cursor: pointer; line-height: 1.5; }
+  .wopt b { display: block; font-size: 18px; }
+  .wopt span { color: var(--muted); font-size: 15px; }
+  .wopt:hover { border-color: var(--highlight); }
+  .wopt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .wroute { margin-top: 20px; }
+  .wroute[hidden] { display: none; }
 
   /* recent folders as cards */
   .recentgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
@@ -460,14 +470,11 @@
 <section id="tab-welcome" hidden>
   <div class="welcome">
     <h1>嗨，歡迎使用 Reels Studio 👋</h1>
-    <p class="lead">把錄音、影片或一個想法，做成有字幕和插圖的直式短影音。聽打、剪片、寫文案交給 Claude；這個控制台幫你設定風格、選片段、看成品。</p>
-    <ol class="welcome-steps">
-      <li><b>🎬 選素材資料夾</b><span>放錄音或影片的資料夾。還沒錄也沒關係，Claude 可以先幫你寫稿。</span></li>
-      <li><b>💬 複製一句話給 Claude</b><span>貼到 Claude 桌面 App，它就會接著做。控制台會告訴你現在做到哪一步。</span></li>
-      <li><b>👀 回來看成品</b><span>剪好的影片和文案都在這裡看。哪裡想改，點一下就能請 Claude 重剪。</span></li>
-    </ol>
-    <p class="muted small">影片的長相（風格）和剪法都有預設，不用先設定就能做。想調的話，隨時到上面的「設定」。</p>
-    <div class="actions" id="welcome-actions"></div>
+    <p class="lead">把錄音、影片或一個想法，做成有字幕和插圖的 IG／Shorts 直式短片，或是 YouTube 橫式長片。聽打、剪片、寫文案交給 Claude；這個控制台告訴你每一步要做什麼。先回答兩個問題：</p>
+    <div class="wq"><h2>1. 你手上有什麼？</h2><div class="wopts" id="wq-have"></div></div>
+    <div class="wq"><h2>2. 做好要放哪裡？</h2><div class="wopts" id="wq-where"></div></div>
+    <div class="card wroute" id="wq-route" hidden></div>
+    <p class="muted small" id="welcome-foot"></p>
   </div>
 </section>
 
@@ -691,8 +698,20 @@
   <div class="card faq">
     <h2>剛開始</h2>
     <details><summary>我不知道從哪裡開始</summary>
-      <p>直接到「做影片」選放錄音或影片的資料夾，照著步驟走就好。風格和剪法都有預設，不用先設定：影片會先用「自由創作」的樣子，剪法由控制台看素材自己判斷。做過一兩支、知道自己想要什麼樣子，再到「設定」固定下來。</p>
-      <button class="btn ghost small" data-go="make">去做影片</button> <button class="btn ghost small" data-go="map">看風格路線圖</button></details>
+      <p>回答兩個問題就好：你手上有什麼（長錄音或影片、自己拍的短片、只有想法），做好要放哪裡（IG／Shorts、YouTube 長片、兩個都要）。控制台會只給你那一條路，接著選資料夾、照步驟走。風格和剪法都有預設，不用先設定：做過一兩支、知道自己想要什麼樣子，再到「設定」固定下來。</p>
+      <button class="btn ghost small" data-go="welcome">回答兩個問題</button> <button class="btn ghost small" data-go="make">去做影片</button> <button class="btn ghost small" data-go="map">看風格路線圖</button></details>
+    <details><summary>有哪幾種做法？我該走哪一條？</summary>
+      <p>都是同一套步驟挑著走：（寫稿）→ 逐字稿 → 挑精華或寫剪輯計畫 → 剪片 → 文案 → 發文包。常見的幾種：</p>
+      <table class="phrases">
+        <tr><td style="width:40%">每週錄 Podcast</td><td>YouTube 長片＋Shorts：Podcast 同步上 YouTube，再剪幾支短片宣傳</td></tr>
+        <tr><td>有完整的課程、講座影片</td><td>YouTube 長片＋Shorts</td></tr>
+        <tr><td>只經營 IG</td><td>長錄音或影片 → 挑 3–5 段精華 → Reels</td></tr>
+        <tr><td>偶爾錄一段 1–2 分鐘的話</td><td>整支剪成一支 Reels，不用挑片段</td></tr>
+        <tr><td>很會寫、還沒錄音</td><td>Claude 先寫口播稿，你照著錄，再剪</td></tr>
+        <tr><td>不想露臉也不想錄音</td><td>純字卡 Reels：一句一張字卡配插圖，發文時在 App 裡加音樂</td></tr>
+      </table>
+      <p>每個資料夾可以走不同的路。第一次回答的「要放哪裡」會套用到還沒開始做的新資料夾；之後在資料夾裡按「也要做 YouTube 長片」或「也要做 Reels／Shorts」就能多加一條。</p>
+      <button class="btn ghost small" data-go="welcome">重新回答兩個問題</button></details>
     <details><summary>複製的句子要貼到哪裡？</summary>
       <p>打開 Claude 桌面 App，開一個新的對話，貼上送出。句子後面已經帶著資料夾、風格和剪法，不用再另外說明。</p></details>
     <details><summary>我只有想法，還沒有錄音</summary>
@@ -971,17 +990,74 @@ async function refresh() {
 }
 
 // ---------------- welcome + generic phrases ----------------
+// first open: two questions (what you have, where it goes) instead of a list of workflows; the answer leaves one route,
+// one sentence and one button. It is kept (state.route) and becomes the route of the next folder that has nothing yet.
+const W_HAVE = [["long", "一段長錄音或影片", "Podcast、訪談、講座、直播"],
+                ["short", "一支自己拍的短片", "2 分鐘內的口播或 vlog"],
+                ["idea", "只有想法或文章", "還沒錄音、也還沒錄影"]];
+const W_WHERE = [["ig", "IG／Shorts 短片", "直式，每支 30–60 秒"],
+                 ["yt", "YouTube 長片", "橫式，整支保留，分章節"],
+                 ["both", "兩個都要", "先做長片，再挑幾段做短片"]];
+const W = { have: null, where: null };
+function wRoute(have, where) {
+  // [steps: [title, sub], sentence to copy (or ""), folder button label, note under it]
+  const pack = where === "ig" ? ["寫貼文文案、整理發文包", "發文包裡有封面和發文清單，發文由你自己按"]
+                              : ["寫標題、說明欄、標籤，做縮圖", "上傳包裡有字幕檔和上傳清單，上傳由你自己按"];
+  if (have === "idea") {
+    if (where === "ig") return [[["選一個空的資料夾", "之後錄好的檔案也放這裡"],
+        ["Claude 幫你寫 30–60 秒的口播稿", "控制台會給你那句話：照片、影片、聲音從哪裡來先選好"],
+        ["你照著稿子錄音或錄影", "不想錄音的話，可以改做沒有聲音的純字卡影片"],
+        ["Claude 剪成短片", ""], pack], "", "選一個空的資料夾", ""];
+    return [[["先把想講的內容錄下來", "長片要你自己錄。想先整理大綱，可以直接在 Claude 對話裡請它幫忙"],
+        ["把錄好的檔案放進一個資料夾", ""],
+        ["回到這裡，選那個資料夾", "接著就跟「一段長錄音或影片」一樣"]], "", "錄好了，選資料夾",
+        where === "both" ? "長片做好之後，同一個資料夾就能接著挑幾段做 Shorts。" : ""];
+  }
+  const shortSrc = have === "short";
+  if (where === "ig") return [[["選放錄音或影片的資料夾", ""],
+      shortSrc ? ["Claude 聽打逐字稿", ""] : ["Claude 聽打、挑 3–5 段精華", "你在控制台勾要哪幾段"],
+      [shortSrc ? "整支剪成一支短片" : "每一段剪成一支短片", "字幕、插圖、轉場都會做好，露臉影片會保留你的畫面"], pack],
+    shortSrc ? "幫我剪這支" : "幫我把這個檔案做成 3 支 reels", "選素材資料夾", ""];
+  const long = [["選放錄音或影片的資料夾", ""], ["Claude 聽打，寫一份剪輯計畫", "章節、建議剪掉的地方、標題候選；你看過才開始剪"],
+    ["整支剪成橫式長片", "附字幕檔（.srt）和說明欄用的章節時間碼"], pack];
+  if (where === "yt") return [long, "幫我把這個檔案做成 YouTube 長片", "選素材資料夾", ""];
+  return [[...long.slice(0, 3), ["再挑 3–5 段做成直式 Shorts", "逐字稿共用，不用再聽打"],
+            ["兩邊各寫文案、各整理一包", "YouTube 的標題、說明欄、縮圖；Shorts 的貼文文案。上傳和發文由你自己按"]],
+    "幫我把這個檔案做成 YouTube 長片，也做 3 支 Shorts", "選素材資料夾",
+    "Shorts 的置頂留言可以放長片的連結。"];
+}
 function renderWelcome() {
+  const opt = (group, [v, b, sub]) => h("button", { class: "wopt", type: "button", "aria-pressed": String(W[group] === v),
+    onclick: () => { W[group] = v; renderWelcome(); if (W.have && W.where) $("#wq-route").scrollIntoView({ behavior: "smooth", block: "nearest" }); } },
+    h("b", {}, b), h("span", {}, sub));
+  $("#wq-have").replaceChildren(...W_HAVE.map(o => opt("have", o)));
+  $("#wq-where").replaceChildren(...W_WHERE.map(o => opt("where", o)));
+  const box = $("#wq-route");
+  box.hidden = !(W.have && W.where);
+  if (!box.hidden) {
+    const [steps, say, folderLabel, note] = wRoute(W.have, W.where);
+    const go = async () => {
+      S.welcomed = true; S.route = { have: W.have, where: W.where };
+      try { await api("/api/welcomed", { route: S.route }); } catch {}
+      showTab("make");
+      if (!openFolder) $("#w-pick").click();         // straight to the folder dialog: one click less
+    };
+    box.replaceChildren(h("h2", {}, `你的做法（${steps.length} 步）`),
+      h("ol", { class: "welcome-steps" }, steps.map(([b, sub]) => h("li", {}, h("b", {}, b), sub ? h("span", {}, sub) : ""))),
+      say ? h("p", { class: "muted small", style: "margin:0" }, "選好資料夾之後，控制台會給你要貼給 Claude 的那句話，大概是：「" + say + "」。不用現在複製。") : "",
+      note ? h("p", { class: "muted small", style: "margin:6px 0 0" }, note) : "",
+      h("div", { class: "actions", style: "margin-top:12px" }, h("button", { class: "btn", onclick: go }, folderLabel)));
+  }
   const hasBrand = S.brands.some(b => b.exists);
-  $("#welcome-actions").replaceChildren(
-    h("button", { class: "btn", onclick: () => showTab("make") }, "開始做影片"),
-    h("button", { class: "btn ghost", onclick: () => hasBrand ? showTab("brand") : openMap() }, hasBrand ? "看設定" : "先設定影片長相"));
+  $("#welcome-foot").replaceChildren("影片的長相（風格）和剪法都先用預設，做完第一支再調就好。",
+    ...(hasBrand ? [] : [" 想先決定長相的話，可以看", h("button", { type: "button", class: "linklike", onclick: openMap }, "風格路線圖"), "。"]));
 }
 const PHRASES = [
   ["一段很長的錄音或影片（Podcast、訪談、講座、直播）", "幫我把這個檔案做成 3 支 reels", "會先聽打、挑精華讓你選，再開始剪"],
   ["一支自己拍的口播或 vlog", "幫我剪這支", "保留你的畫面，自動剪掉停頓，加上字幕和插圖"],
   ["一篇文章或一個想法", "幫我把這篇寫成 reels 口播稿", "寫好稿你照著錄，錄好再說「錄好了，幫我剪」"],
   ["一個想法，但不想錄音", "幫我把這篇做成純字卡 reels", "一句一張字卡配插圖，影片沒有聲音，發文時在 App 裡加音樂"],
+  ["一段錄音或影片，想做成 YouTube 長片", "幫我把這個檔案做成 YouTube 長片", "整支保留，只剪掉停頓和重講，附字幕檔和章節時間碼；做完可以接著挑幾段做 Shorts"],
   ["已經剪好的影片", "幫我寫文案", "寫好之後可以再說「幫我整理發文包」"],
 ];
 function renderPhrases() {
@@ -1799,6 +1875,12 @@ async function loadProject(path) {
   let r;
   try { r = await api("/api/project", { path: $("#w-path").value }); }
   catch (err) { body.replaceChildren(h("div", { class: "note" }, err.message)); return; }
+  // a folder with nothing made yet takes the welcome screen's 「要放哪裡？」 answer, so it shows only that line
+  const pj = r.project || {};
+  if (S.route && S.route.where && !pj.route && !r.clips.length && !(pj.picks && pj.picks.items && pj.picks.items.length)
+      && !(r.long && (r.long.want || r.long.plan || r.long.video))) {
+    try { await api("/api/project-save", { folder: r.folder, route: S.route.where }); r = await api("/api/project", { path: r.folder }); } catch {}
+  }
   $("#w-path").value = ""; S.recent = r.recent; openFolder = r.folder;
   $("#chfolder").hidden = false; $("#chfolder").title = r.folder + "\n點一下回到「做影片」";
   $("#chfolder-name").textContent = r.folder.split(/[\\/]/).pop();
@@ -1843,9 +1925,19 @@ async function loadProject(path) {
   const done = !next && !(r.problems && r.problems.length)
     ? h("div", { class: "note ok" }, h("b", {}, "都準備好了！"), " 看完影片、複製文案，就可以到 IG／TikTok 發文了。發文清單在 ",
         h("span", { class: "file" }, "發文包\\發文清單.md"), "。", r.cards ? "純字卡影片沒有聲音，發文時記得在 App 裡加音樂。" : "") : "";
-  body.append(h("div", { class: "card" }, h("h2", {}, "一步一步做"), steps, done));
-  const long = longCard(r);
-  if (long) body.append(long);
+  // which lines this folder shows: route yt keeps the Reels steps folded away, both puts the long video first
+  const route = (r.project || {}).route, long = longCard(r);
+  const reels = route === "yt" && !r.clips.length
+    ? h("div", { class: "card" }, h("h2", {}, "Reels／Shorts（直式短片）"),
+        h("p", { class: "muted" }, "這個資料夾目前只做 YouTube 長片。長片做好之後，想從裡面挑幾段做成直式短片，按這裡就會出現步驟（逐字稿共用，不用再聽打）。"),
+        h("div", { class: "actions" }, h("button", { class: "btn ghost small", onclick: async () => {
+          try { await api("/api/project-save", { folder: r.folder, route: "both" }); loadProject(r.folder); } catch (err) { toast(err.message); } } }, "也要做 Reels／Shorts")))
+    : route === "both" && !r.clips.length && r.long && !(r.long.plan_confirmed || r.long.video)
+    ? h("div", { class: "card" }, h("h2", {}, "Reels／Shorts（直式短片）"),       // one 「現在在這裡」 at a time: the long video goes first
+        h("p", { class: "muted" }, "先做上面的 YouTube 長片。剪輯計畫確認之後，這裡會接著請 Claude 挑 3–5 段做成 Shorts（逐字稿共用，不用再聽打）。"))
+    : h("div", { class: "card" }, h("h2", {}, route === "both" ? "Reels／Shorts（直式短片）" : "一步一步做"), steps, done);
+  if (route === "yt" || route === "both") body.append(...[long, reels].filter(Boolean));
+  else body.append(...[reels, long].filter(Boolean));
   const old = oldWishes(r);
   if (old) body.append(old);
   // clips: the videos first, then what to change, then (when they were just cut) the way on
@@ -1878,7 +1970,8 @@ function longNext(r) {
   if (!r.steps[0].done) return ["先把錄音或影片放進這個資料夾，再按「重新讀取」。", "", "transcript"];
   if (!L.plan) return [done("transcript") ? "逐字稿已經有了。Claude 會照它寫剪輯計畫：章節、建議剪掉的重講、哪裡放插圖、影片標題。"
                                        : "Claude 會先聽打逐字稿，再寫剪輯計畫：章節、建議剪掉的重講、哪裡放插圖、影片標題。",
-                   "幫我把這個檔案做成 YouTube 長片", done("transcript") ? "plan" : "transcript"];
+                   p.route === "both" ? "幫我把這個檔案做成 YouTube 長片，也做 3 支 Shorts" : "幫我把這個檔案做成 YouTube 長片",
+                   done("transcript") ? "plan" : "transcript"];
   if (!L.plan_confirmed && !L.video) return ["剪輯計畫寫好了！打開看看章節和要剪掉的地方，想改可以直接改檔案，或跟 Claude 說。看完按「計畫看過了」。", null, "plan"];
   if (!L.video) return ["計畫確定了。長片算圖比較久（20 分鐘的影片大約 1–2 小時），Claude 會在背景做，完成會告訴你。", "照剪輯計畫幫我剪 YouTube 長片", "video"];
   if (!L.caption_file) return ["長片剪好了！先看看下面的影片，再請 Claude 寫標題、說明欄（含章節時間碼）和標籤。", "幫我寫 YouTube 長片的標題、說明欄和標籤", "captions"];
@@ -1902,6 +1995,11 @@ function longCard(r) {
   const save = async (body, msg) => { try { await api("/api/project-save", { folder: r.folder, ...body }); if (msg) toast(msg); loadProject(r.folder); }
                                       catch (err) { toast(err.message); } };
   const head = h("h2", {}, "YouTube 長片（16:9 橫式）");
+  const route = (r.project || {}).route;
+  if (!L.want && route === "ig")
+    return h("div", { class: "card" }, h("details", {}, h("summary", {}, "也想做 YouTube 橫式長片？"),
+      h("p", { class: "muted" }, "同一份錄音或影片，也可以做成一支完整的橫式長片：只剪掉停頓和重講，分章節，附字幕檔和章節時間碼。"),
+      h("div", { class: "actions" }, h("button", { class: "btn small", onclick: () => save({ route: "both" }, "好，這個資料夾也做 YouTube 長片") }, "這個資料夾也要做 YouTube 長片"))));
   if (!L.want)
     return h("div", { class: "card" }, head,
       h("p", { class: "muted" }, "同一份錄音或影片，也可以做成一支完整的橫式長片：只剪掉停頓和重講，分章節，下方一行字幕，另外給你字幕檔（.srt）和說明欄用的章節時間碼。露臉影片或純錄音都可以。做好長片之後，上面的 Reels／Shorts 照常可以做。"),
@@ -2428,6 +2526,7 @@ document.querySelectorAll("#tab-faq [data-copy], footer [data-copy]").forEach(b 
 document.querySelectorAll("#tab-faq [data-go]").forEach(b => b.addEventListener("click", () => {
   const go = b.dataset.go;
   if (go === "make") showTab("make");
+  else if (go === "welcome") { renderWelcome(); showTab("welcome"); }
   else if (go === "recipe") showTab("recipe");
   else if (go === "new") { showTab("brand"); if (S.brands.some(x => x.exists)) $("#nb-open").click(); }
   else openMap();
@@ -2512,6 +2611,7 @@ refresh().then(() => {
   let tab = !S.welcomed ? "welcome" : "make";
   const hash = location.hash.slice(1);
   if (["make", "brand", "recipe", "faq", "home", "works"].includes(hash)) tab = hash;
+  if (S.route) { W.have = S.route.have || null; W.where = S.route.where || null; }
   renderWelcome();
   showTab(tab);
   api("/api/latest").then(showUpdate).catch(() => {});

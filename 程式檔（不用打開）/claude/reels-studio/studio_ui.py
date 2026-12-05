@@ -668,6 +668,9 @@ def brand_ref(d):
     """how a channel folder is written in the project file: its folder name when it sits in the toolkit"""
     return os.path.basename(d) if os.path.normcase(os.path.dirname(os.path.abspath(d))) == os.path.normcase(HERE) else d
 
+ROUTES = ("ig", "yt", "both")   # the first-open question 「要放哪裡？」, kept per folder (and the last answer, for new folders)
+
+
 def save_project(body):
     folder = check_project(body["folder"])
     p = read_project(folder)
@@ -692,6 +695,13 @@ def save_project(body):
         if CR.clean_over(c.get("over")): cut["over"] = CR.clean_over(c.get("over"))
         p["cut"] = cut
         p["cut"] = folder_cut(folder, p)
+    if "route" in body:                       # which lines this folder makes: ig (Reels/Shorts), yt (YouTube 長片), both
+        route = body["route"] if body["route"] in ROUTES else None
+        if route: p["route"] = route
+        else: p.pop("route", None)
+        if route in ("yt", "both"):
+            p["long"] = dict(p.get("long") or {}, want=True)
+            p["cut_long"] = folder_cut_long(folder, p)
     if "long" in body:                        # the YouTube long video line: wanted, plan looked at
         lg = dict(p.get("long") or {})
         for k in ("want", "plan_confirmed"):
@@ -1264,6 +1274,7 @@ class Handler(BaseHTTPRequestHandler):
                        "layout_defaults": BRAND_DEFAULTS["layout"], "version": app_version(),
                        "cut": recipes_state(),
                        "welcomed": bool(st.get("welcomed")),     # the first-open welcome screen was seen
+                       "route": st.get("route"),                  # the welcome screen's answer: {have, where}
                        "studio": HERE, "env_brand": os.environ.get("REELS_BRAND"),
                        "stock_keys": {"pexels": has_key("PEXELS_API_KEY"), "unsplash": has_key("UNSPLASH_ACCESS_KEY")}}
             elif path == "/api/ping": out = {"ok": True}
@@ -1274,7 +1285,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/save":
                 save_brand(body); save_state(brand=body["dir"])
                 out = dict(preview(body, real=True), saved=True, brand=load_brand(body["dir"]))
-            elif path == "/api/welcomed": save_state(welcomed=True); out = {"ok": True}
+            elif path == "/api/welcomed":
+                route = (body or {}).get("route") or {}
+                if route.get("where") in ROUTES: save_state(welcomed=True, route={"have": str(route.get("have") or "")[:10], "where": route["where"]})
+                else: save_state(welcomed=True)
+                out = {"ok": True}
             elif path == "/api/select-brand": check_brand_dir(body["dir"]); save_state(brand=body["dir"]); out = {"ok": True}
             elif path == "/api/pick-folder": out = {"path": pick_folder()}
             elif path == "/api/project": out = scan_project(body["path"])
