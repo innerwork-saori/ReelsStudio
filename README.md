@@ -1,8 +1,10 @@
 # Reels Studio 短影音小幫手
 
+**錄音、影片、想法 → IG／Shorts 短片和 YouTube 長片**
+
 **目前版本：第一版（v1.8.0，2026-11-12）** ｜ [版本記錄](CHANGELOG.md)
 
-讓 Claude 幫你把錄音、影片，或一個還沒錄的想法，做成直式短影音（IG Reels／TikTok／YouTube Shorts）：聽打逐字稿、挑出精華片段、剪成有字幕和插圖的 9:16 影片，再寫好貼文文案。
+讓 Claude 幫你把錄音、影片，或一個還沒錄的想法，做成直式短影音（IG Reels／TikTok／YouTube Shorts），也可以做成橫式的 YouTube 長片：聽打逐字稿、挑出精華片段或寫剪輯計畫、剪成有字幕和插圖的影片，再寫好貼文文案或 YouTube 說明欄。
 
 ## 👉 [下載 Reels Studio（Windows）](https://github.com/innerwork-saori/ReelsStudio/releases/latest/download/ReelsStudio.zip)
 

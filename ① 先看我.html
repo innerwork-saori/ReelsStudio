@@ -43,6 +43,7 @@
     padding: 2px 14px; font-size: 15px; font-weight: 700; }
   h1 { font-size: 34px; margin: 12px 0 8px; }
   header p { color: var(--muted); margin: 0 auto; max-width: 560px; }
+  header p.tagline { color: var(--ink, inherit); font-weight: 700; margin: -4px auto 10px; }
   h2 { font-size: 24px; margin: 48px 0 16px; display: flex; align-items: center; gap: 10px; }
   h2[id] { scroll-margin-top: 130px; } /* 跳到 #start 時，標題不會被上面的進度列擋住 */
   h2 .num { background: var(--accent-soft); color: var(--accent); width: 36px; height: 36px; border-radius: 50%;
@@ -131,6 +132,8 @@
     background: rgba(140,95,90,.9); display: flex; align-items: center; justify-content: center; transition: transform .2s; }
   .demo .play::after { content: ""; margin-left: 5px; border-style: solid; border-width: 12px 0 12px 20px; border-color: transparent transparent transparent #fff; }
   .demo:hover .play { transform: scale(1.1); }
+  .demo.wide { flex-basis: 460px; }
+  .demo.wide .thumb { aspect-ratio: 16 / 9; }
   .demos-hint { text-align: center; color: var(--muted); font-size: 14px; margin: 0 auto; }
   @media print { .progress { position: static; } .ptop button { display: none; } }
   footer { margin-top: 56px; color: var(--muted); font-size: 15px; text-align: center; }
@@ -157,10 +160,14 @@
 <header>
   <span class="badge">Reels Studio · 第一版 v1.8.0</span>
   <h1>短影音小幫手 安裝說明</h1>
-  <p>讓 Claude 幫你把錄音、影片，或一個還沒錄的想法，做成直式短影音（IG Reels／TikTok／YouTube Shorts），字幕、插圖、貼文文案一起準備好。</p>
+  <p class="tagline">錄音、影片、想法 → IG／Shorts 短片和 YouTube 長片</p>
+  <p>讓 Claude 幫你把錄音、影片，或一個還沒錄的想法，做成直式短影音（IG Reels／TikTok／YouTube Shorts），或是橫式的 YouTube 長片，字幕、插圖、文案一起準備好。</p>
   <div class="demos">
-    <a class="demo" href="https://youtube.com/shorts/dUlQOnkEBcA" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/dUlQOnkEBcA/hqdefault.jpg" alt="範例影片 1" loading="lazy"><span class="play"></span></span>範例 1</a>
-    <a class="demo" href="https://youtube.com/shorts/I-VEkYZTpO8" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/I-VEkYZTpO8/hqdefault.jpg" alt="範例影片 2" loading="lazy"><span class="play"></span></span>範例 2</a>
+    <a class="demo" href="https://youtube.com/shorts/dUlQOnkEBcA" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/dUlQOnkEBcA/hqdefault.jpg" alt="短片範例 1" loading="lazy"><span class="play"></span></span>短片範例 1</a>
+    <a class="demo" href="https://youtube.com/shorts/I-VEkYZTpO8" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/I-VEkYZTpO8/hqdefault.jpg" alt="短片範例 2" loading="lazy"><span class="play"></span></span>短片範例 2</a>
+  </div>
+  <div class="demos">
+    <a class="demo wide" href="https://youtu.be/irLY35xtOVc" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/irLY35xtOVc/hqdefault.jpg" alt="YouTube 長片範例" loading="lazy"><span class="play"></span></span>YouTube 長片範例</a>
   </div>
   <p class="demos-hint">做出來的影片長這樣，點一下會在 YouTube 播放。</p>
 </header>

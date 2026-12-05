@@ -183,6 +183,7 @@
   .welcome-steps li { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 18px; margin: 0 0 10px; }
   .welcome-steps li b { display: block; font-size: 19px; }
   .welcome-steps li span { color: var(--muted); }
+  .welcome .tagline { font-weight: 700; color: var(--accent); margin: -6px 0 8px; font-size: 18px; }
   .wq h2 { font-size: 20px; margin: 18px 0 8px; }
   .wopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   .wopt { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 16px;
@@ -470,7 +471,8 @@
 <section id="tab-welcome" hidden>
   <div class="welcome">
     <h1>嗨，歡迎使用 Reels Studio 👋</h1>
-    <p class="lead">把錄音、影片或一個想法，做成有字幕和插圖的 IG／Shorts 直式短片，或是 YouTube 橫式長片。聽打、剪片、寫文案交給 Claude；這個控制台告訴你每一步要做什麼。先回答兩個問題：</p>
+    <p class="tagline">錄音、影片、想法 → IG／Shorts 短片和 YouTube 長片</p>
+    <p class="lead">聽打、剪片、寫文案交給 Claude；這個控制台告訴你每一步要做什麼。先回答兩個問題：</p>
     <div class="wq"><h2>1. 你手上有什麼？</h2><div class="wopts" id="wq-have"></div></div>
     <div class="wq"><h2>2. 做好要放哪裡？</h2><div class="wopts" id="wq-where"></div></div>
     <div class="card wroute" id="wq-route" hidden></div>
