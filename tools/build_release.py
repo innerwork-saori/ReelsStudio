@@ -12,7 +12,7 @@ import os, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROGRAM = "程式檔（不用打開）"
 TOP = ["① 先看我.html", "② 雙擊安裝.bat", "INSTALL_MAC.md", PROGRAM]   # INSTALL_MAC.md: install steps Claude follows on a Mac
-SKIP_DIRS = {"__pycache__"}
+SKIP_DIRS = {"__pycache__", "models"}   # models: the Whisper model (1.6 GB) is downloaded on first use, never shipped
 SKIP_EXT = {".pyc", ".bak", ".log"}
 SKIP_NAMES = {"ui_state.json"}
 
@@ -33,7 +33,8 @@ def files():
 def check_version(version):
     """the version shows up in four places; a release with any of them left behind is refused"""
     places = {
-        "README.md (line 3)": (open(os.path.join(ROOT, "README.md"), encoding="utf-8").read().splitlines()[2], f"v{version}，"),
+        "README.md (目前版本 line)": (next(l for l in open(os.path.join(ROOT, "README.md"), encoding="utf-8") if l.startswith("**目前版本")),
+                                     f"v{version}，"),
         "① 先看我.html (badge)": (open(os.path.join(ROOT, "① 先看我.html"), encoding="utf-8").read(), f"v{version}</span>"),
         "CHANGELOG.md (first entry)": (next(l for l in open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") if l.startswith("## ")),
                                        f"## v{version} "),

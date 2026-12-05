@@ -2,7 +2,7 @@
 
 **錄音、影片、想法 → IG／Shorts 短片和 YouTube 長片**
 
-**目前版本：第一版（v1.8.0，2026-11-12）** ｜ [版本記錄](CHANGELOG.md)
+**目前版本：第一版（v1.9.0，2026-12-06）** ｜ [版本記錄](CHANGELOG.md)
 
 讓 Claude 幫你把錄音、影片，或一個還沒錄的想法，做成直式短影音（IG Reels／TikTok／YouTube Shorts），也可以做成橫式的 YouTube 長片：聽打逐字稿、挑出精華片段或寫剪輯計畫、剪成有字幕和插圖的影片，再寫好貼文文案或 YouTube 說明欄。
 
@@ -84,6 +84,6 @@
 
 - `程式檔（不用打開）/claude/`：安裝到 `%USERPROFILE%\.claude\` 的 agents、skill 與工具包（`reels-studio/`，說明見裡面的 `README.md`）。檔案裡的 `{{STUDIO}}`、`{{HOME}}` 會在安裝時換成實際路徑。
 - `程式檔（不用打開）/install.ps1`：安裝程式本體；`② 雙擊安裝.bat` 只負責找到它並執行（.bat 必須維持純 ASCII、CRLF）。
-- 打包 Release：`python tools/build_release.py` → `dist/ReelsStudio.zip`（檔案直接放在 zip 最上層，解壓縮後只有一層資料夾）。上傳時檔名維持 `ReelsStudio.zip`，首頁的下載連結才會一直指向最新版；版本號寫在 `程式檔（不用打開）/VERSION`；發布時這份 README 第 3 行、`① 先看我.html` 的版本標籤和 `CHANGELOG.md` 最上面一筆也要一起改（`build_release.py` 會檢查這四處的版本號一致，不一致就不打包）。
+- 打包 Release：`python tools/build_release.py` → `dist/ReelsStudio.zip`（檔案直接放在 zip 最上層，解壓縮後只有一層資料夾）。上傳時檔名維持 `ReelsStudio.zip`，首頁的下載連結才會一直指向最新版；版本號寫在 `程式檔（不用打開）/VERSION`；發布時這份 README「目前版本」那一行、`① 先看我.html` 的版本標籤和 `CHANGELOG.md` 最上面一筆也要一起改（`build_release.py` 會檢查這四處的版本號一致，不一致就不打包）。
 
 </details>
