@@ -1,6 +1,6 @@
 ---
 name: reels-studio
-description: Reels Studio 短影音製作流程：錄音／影片／想法 → 逐字稿 → 精華片段 → 9:16 Reels 影片（動畫解說或露臉）→ 貼文文案 → 發文包。主對話擔任製作人，依序派出 studio-transcriber、studio-clip-picker、studio-script-writer、studio-reels-editor、studio-caption-writer、studio-publish-prep。第一次使用會先問幾個問題建立頻道設定。Use when the user gives a recording or video and wants reels / 短影音 made, wants to turn an idea or article into a reel, wants a text-card reel with no recording (純字卡、不錄音), says /reels-studio, 幫我做 reels、剪短影音、照控制台的設定、剪控制台選好的片段、重新設定品牌、新增頻道、新增風格、打開控制台.
+description: Reels Studio 短影音製作流程：錄音／影片／想法 → 逐字稿 → 精華片段 → 9:16 Reels 影片（動畫解說或露臉）→ 貼文文案 → 發文包；同一份素材也能做 16:9 的 YouTube 長片（剪輯計畫 → 整支剪好、字幕檔、章節 → YouTube 文案 → 縮圖與上傳清單）。主對話擔任製作人，依序派出 studio-transcriber、studio-clip-picker、studio-longform-planner、studio-script-writer、studio-reels-editor、studio-caption-writer、studio-publish-prep。第一次使用會先問幾個問題建立頻道設定。Use when the user gives a recording or video and wants reels / 短影音 made, wants to turn an idea or article into a reel, wants a text-card reel with no recording (純字卡、不錄音), says /reels-studio, 幫我做 reels、剪短影音、剪 YouTube 長片、做橫式影片、照控制台的設定、剪控制台選好的片段、重新設定品牌、新增頻道、新增風格、打開控制台.
 ---
 
 # Reels Studio 製作流程（製作人手冊）
@@ -24,6 +24,7 @@ description: Reels Studio 短影音製作流程：錄音／影片／想法 → �
 - `source`：要用的素材檔名，也可能是子資料夾裡的相對路徑（例如 `原始素材\IMG_0068.MOV`；很多人把原始檔放在子資料夾，控制台會往下找一層）。`count`：要做幾支。`face`：`"no"` 表示不要露臉，只用插圖（轉告剪輯師）；`"auto"` 交給剪輯師判斷。
 - `notes`：這次的風格或特別要求，原文轉給剪輯師和文案寫手。
 - `picks`：使用者在控制台確定要剪的片段。`confirmed` 為 true 時，`items` 是片段編號 `n` 與使用者確認過的標題卡問句 `title`。
+- `long`：YouTube 長片的設定（控制台「做影片」的長片那條線寫的）：`{"want": true}` 表示這個資料夾要做長片；`plan_confirmed` 為 true 表示使用者已看過剪輯計畫。`cut_long`：長片的剪法（格式同 `cut`，片型固定是「YouTube 長片」），派工給剪輯師時照抄它的 `brief`；沒有就寫「剪法：YouTube 長片預設，引擎會自己讀」。`covers` 的 `"youtube"` 是使用者選的長片縮圖秒數。
 - `cut`：這個資料夾的**剪法**（怎麼剪：片型、節奏、推近、字卡、手法、「當講到⋯⋯就用⋯⋯」規則），控制台算好的。`recipe_used` 是剪法名稱，`brief` 是給剪輯師的白話設定（每行一項，標「這個資料夾另外改的」是使用者只對這次改的）。剪法存在 `{{STUDIO}}\my-brand\recipes.json`，頻道的 brand.json `recipe` 是它預設用的剪法；使用者要改剪法，請他到控制台「設定」→「剪法」，或剪片那一步的「調整」，不要自己改 `cut`。
 
 **決定頻道資料夾**：有 `brand` 就用它（資料夾不存在就告訴使用者，請他在控制台重新選）。沒有的話，`{{STUDIO}}` 下只有 `my-brand` 就用它；有好幾個 `my-brand*` 而且使用者沒說，就用 AskUserQuestion 問這次用哪個頻道（選項寫頻道名稱），再把答案寫回 `_reels_studio.json` 的 `brand`（只改這個欄位，其他保留；檔案不存在就建立 `{"brand": "<資料夾名稱>"}`）。剪片程式 `reels_lib` 會自己讀這個欄位套用配色和字型。
@@ -84,6 +85,7 @@ description: Reels Studio 短影音製作流程：錄音／影片／想法 → �
 | 長錄音或長影片（超過約 2 分鐘） | 2 逐字稿 → 3 選片 → 5 剪片 → 6 文案 → 7 發文包 |
 | 短影片或短錄音（本來就是一支，2 分鐘內） | 2 逐字稿 → 5 剪片（整支，`0 end`）→ 6 文案 → 7 發文包 |
 | 還沒有素材，只有想法、文章、筆記 | 4 口播稿 → 使用者錄音或錄影 → 走「短影片」路線 |
+| 要做 YouTube 橫式長片（使用者說「YouTube 長片」「橫式」「完整版影片」，或 `long.want` 為 true） | 2 逐字稿 → 8 YouTube 長片；使用者也要 Shorts 時，長片的剪輯計畫確認後接著走「長錄音」路線的 3 選片 → 5 剪片 → 6 → 7（Reels 和長片共用同一份逐字稿） |
 | 不想錄音（使用者說「純字卡」「不錄音」，或 `_口播稿.md` 寫著 `**模式**：純字卡`） | 4 口播稿（純字卡模式）→ 5 剪片（純字卡）→ 6 文案 → 7 發文包；不用逐字稿和選片 |
 
 影片有沒有露臉由剪輯師判斷；使用者說「不要露臉」「只用聲音」，或 `face` 是 `"no"`，要轉告剪輯師。
@@ -117,6 +119,15 @@ description: Reels Studio 短影音製作流程：錄音／影片／想法 → �
 ## 7. 發文包 → `studio-publish-prep`
 傳入：頻道資料夾、素材資料夾。完成後給使用者 `發文包\發文清單.md` 的路徑。封面用哪一格由使用者在控制台每支影片下面選（存在 `_reels_studio.json` 的 `covers`），發文準備員會自己讀。使用者說「重新挑片段 N 的封面」時，派發文準備員只重做那支的封面。
 **發文本身由使用者操作。** 不要自行發佈、排程或登入任何社群帳號；若使用者明確要求代發，說明目前沒有連接社群平台的工具。
+
+## 8. YouTube 長片（16:9）
+同一個素材資料夾可以同時有一支長片和幾支 Reels／Shorts。長片的檔名都用 `<檔名>_YouTube…`，不會跟 Reels 的檔案衝突。
+1. **剪輯計畫 → `studio-longform-planner`**。傳入：頻道資料夾、逐字稿路徑、素材是露臉影片還是純錄音、`cut_long.brief`（沒有就說用 YouTube 長片預設）、`notes`。
+   **檢查點 C**：把計畫的重點給使用者看（章節表、建議剪掉的每一處、推薦標題），說明可以直接改 `<檔名>_YouTube_剪輯計畫.md` 或在對話裡說要改什麼。使用者確認後，把 `_reels_studio.json` 的 `long.plan_confirmed` 設成 true（其他欄位保留）。沒確認前不要開始剪。
+2. **剪長片 → `studio-reels-editor`**（派工第一行照常寫頻道資料夾，第二行寫「YouTube 長片」）。傳入：剪法（`cut_long.brief` 每一行原文照抄）、素材路徑、剪輯計畫路徑、成品檔名 `<檔名>_YouTube.mp4`、露臉或純錄音、人物名、使用者的額外要求。長片算圖要 1–2 小時（20 分鐘的露臉影片），**這段時間不要同時派其他剪輯師**；Reels 的選片、文案可以先做。完成後把影片、`.srt`、`_章節.txt` 的路徑給使用者，轉述「剪了什麼／沒剪的可以考慮」。
+3. **YouTube 文案 → `studio-caption-writer`**（派工寫「YouTube 長片」）。傳入：剪輯計畫、`_章節.txt`、剪輯師回報。把標題、說明欄、標籤各用一個程式碼區塊轉給使用者。
+4. **發文包 → `studio-publish-prep`**（派工寫「YouTube」）。完成後給使用者 `發文包\YouTube\` 和 `發文清單.md` 的路徑。**上傳由使用者自己操作**，跟 Reels 一樣不代發。
+5. 使用者也要 Shorts：接著走第 3 步選片（派工時告訴選片員「這份素材也做了長片，Shorts 會在留言置頂長片連結」）。
 
 ## 回報原則
 - 每個檢查點只講重點：做好了什麼、需要使用者決定什麼。

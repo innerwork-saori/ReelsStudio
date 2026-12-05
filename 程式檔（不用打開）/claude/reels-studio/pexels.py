@@ -4,7 +4,7 @@ The API key is read from the PEXELS_API_KEY environment variable (falls back to 
 environment in the registry, set with `setx`). The key is never printed.
 
 usage:
-  python pexels.py search photos "rainy window" <clipdir> [--n 8] [--orientation portrait|landscape|square]
+  python pexels.py search photos "rainy window" <clipdir> [--n 8] [--orientation portrait|landscape|square]  (default: landscape for a 16:9 YouTube clip, else portrait)
   python pexels.py search videos "ocean waves" <clipdir> [--n 6] [--orientation portrait]
       -> prints numbered results and saves small previews to <clipdir>/assets/_previews/ (Read them to choose)
   python pexels.py get photo <id> <clipdir>
@@ -82,6 +82,14 @@ def record_credit(clipdir, entry):
                 f.write(f"Photo by {name} on Unsplash\n")
 
 
+
+def default_orientation(clipdir):
+    """landscape for a YouTube 16:9 clip (REELS_ASPECT=16:9, a clip.py that sets it, or a _reels_work/youtube* folder), else portrait"""
+    if os.environ.get("REELS_ASPECT", "").strip() == "16:9": return "landscape"
+    if os.path.basename(os.path.normpath(clipdir)).lower().startswith("youtube"): return "landscape"
+    try: return "landscape" if "16:9" in open(os.path.join(clipdir, "clip.py"), encoding="utf-8").read() else "portrait"
+    except OSError: return "portrait"
+
 def search(kind, query, clipdir, n, orientation):
     d = assets(clipdir)
     if kind == "photos":
@@ -123,10 +131,10 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("search"); s.add_argument("kind", choices=["photos", "videos"]); s.add_argument("query"); s.add_argument("clipdir")
-    s.add_argument("--n", type=int, default=8); s.add_argument("--orientation", default="portrait")
+    s.add_argument("--n", type=int, default=8); s.add_argument("--orientation", default=None)
     g = sub.add_parser("get"); g.add_argument("kind", choices=["photo", "video"]); g.add_argument("id", type=int); g.add_argument("clipdir")
     a = ap.parse_args()
-    if a.cmd == "search": search(a.kind, a.query, a.clipdir, a.n, a.orientation)
+    if a.cmd == "search": search(a.kind, a.query, a.clipdir, a.n, a.orientation or default_orientation(a.clipdir))
     else: get(a.kind, a.id, a.clipdir)
 
 

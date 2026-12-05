@@ -3,8 +3,11 @@
 usage: python words.py "<recording: audio or video>" <t0 sec> <t1 sec | end> <clip dir> [--prompt "主題關鍵字"]
 writes  <clip dir>/seg.wav        48 kHz stereo audio of [t0, t1]  (SEG_T0 = t0)
         <clip dir>/words.json     [{t0, t1, w}] in SOURCE seconds (= the recording's own clock)
+        <clip dir>/seg.json         {"seg_t0": t0, "source": recording} (auto_keeps.py reads it)
 prints  every word, then every silence >= 0.25 s (< -38 dB) inside the range — cut points must sit inside these.
 Tip: pad t0/t1 by ~5 s around the clip you picked from the transcript. For a short video used whole: 0 end.
+A range over 6 minutes (a YouTube long video) is transcribed in ~5-minute chunks and only summarised on screen; the
+silences go to <clip dir>/silences.json, and auto_keeps.py makes the first KEEPS from them.
 """
 import argparse, json, os
 import av, numpy as np, soundfile as sf
@@ -51,6 +54,34 @@ def silences(wav, seg_t0, min_len=0.25, thresh=-38):
     return out
 
 
+LONG = 360   # a range longer than this (s) is a long video (YouTube): transcribed in ~5-minute chunks, summary output
+
+
+def long_range(a, wav, m, cc):
+    """Long video: Whisper in ~5-minute chunks cut in the quietest moment (one pass over 20+ minutes runs out of
+    memory, see transcribe.py), the silence map with numpy (auto_keeps.silence_map). Writes words.json and
+    silences.json, prints a summary instead of every word: next step is auto_keeps.py."""
+    import time
+    from faster_whisper import decode_audio
+    from transcribe import cut_points, SR
+    from auto_keeps import silence_map
+    audio = decode_audio(wav, sampling_rate=SR)
+    cuts = cut_points(audio); words = []; t_start = time.time()
+    print(f"long range {(a.t1 - a.t0) / 60:.1f} min, {len(cuts) - 1} chunks", flush=True)
+    for st, en in zip(cuts, cuts[1:]):
+        off = a.t0 + st / SR
+        segs, _ = m.transcribe(audio[st:en], language="zh", word_timestamps=True, beam_size=5,
+                               initial_prompt="以下是繁體中文的口語內容。" + a.prompt)
+        words += [{"t0": round(w.start + off, 2), "t1": round(w.end + off, 2), "w": cc.convert(w.word)} for s in segs for w in s.words]
+        print(f"{en / len(audio) * 100:.0f}% {time.time() - t_start:.0f}s", flush=True)
+    json.dump(words, open(os.path.join(a.clipdir, "words.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    sil = silence_map(wav, a.t0)
+    json.dump([[round(s, 2), round(e, 2)] for s, e in sil], open(os.path.join(a.clipdir, "silences.json"), "w"), indent=0)
+    print(f"SEG_T0 = {a.t0}")
+    print(f"{len(words)} words -> words.json, {len(sil)} silences -> silences.json")
+    print(f'next: python auto_keeps.py "{a.clipdir}"')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("audio"); ap.add_argument("t0", type=float); ap.add_argument("t1"); ap.add_argument("clipdir")
@@ -62,8 +93,12 @@ def main():
     os.makedirs(a.clipdir, exist_ok=True)
     wav = os.path.join(a.clipdir, "seg.wav")
     extract(a.audio, a.t0, a.t1, wav)
+    json.dump({"seg_t0": a.t0, "source": os.path.abspath(a.audio)}, open(os.path.join(a.clipdir, "seg.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
     m = whisper_model.load()
     cc = opencc.OpenCC("s2twp")
+    if a.t1 - a.t0 > LONG:
+        return long_range(a, wav, m, cc)
     segs, _ = m.transcribe(wav, language="zh", word_timestamps=True, beam_size=5,
                            initial_prompt="以下是繁體中文的口語內容。" + a.prompt)
     words = [{"t0": round(w.start + a.t0, 2), "t1": round(w.end + a.t0, 2), "w": cc.convert(w.word)} for s in segs for w in s.words]

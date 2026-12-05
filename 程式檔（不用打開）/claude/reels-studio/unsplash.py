@@ -7,7 +7,7 @@ Unsplash API guidelines: every download is reported to Unsplash (links.download_
 used must credit the photographer and Unsplash. `get` records that credit in credits.txt, shared with pexels.py.
 
 usage:
-  python unsplash.py search "rainy window" <clipdir> [--n 8] [--orientation portrait|landscape|square]
+  python unsplash.py search "rainy window" <clipdir> [--n 8] [--orientation portrait|landscape|square]  (default: landscape for a 16:9 YouTube clip, else portrait)
       -> prints numbered results and saves small previews to <clipdir>/assets/_previews/ (Read them to choose)
   python unsplash.py get <id> <clipdir>
       -> downloads to <clipdir>/assets/unsplash_photo_<id>.jpg and records the credit
@@ -42,6 +42,14 @@ def with_utm(url):
     return url + ("&" if "?" in url else "?") + UTM
 
 
+
+def default_orientation(clipdir):
+    """landscape for a YouTube 16:9 clip (REELS_ASPECT=16:9, a clip.py that sets it, or a _reels_work/youtube* folder), else portrait"""
+    if os.environ.get("REELS_ASPECT", "").strip() == "16:9": return "landscape"
+    if os.path.basename(os.path.normpath(clipdir)).lower().startswith("youtube"): return "landscape"
+    try: return "landscape" if "16:9" in open(os.path.join(clipdir, "clip.py"), encoding="utf-8").read() else "portrait"
+    except OSError: return "portrait"
+
 def search(query, clipdir, n, orientation):
     d = assets(clipdir)
     res = call("/search/photos", {"query": query, "per_page": min(n, 30), "content_filter": "high",
@@ -74,10 +82,10 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("search"); s.add_argument("query"); s.add_argument("clipdir")
-    s.add_argument("--n", type=int, default=8); s.add_argument("--orientation", default="portrait")
+    s.add_argument("--n", type=int, default=8); s.add_argument("--orientation", default=None)
     g = sub.add_parser("get"); g.add_argument("id"); g.add_argument("clipdir")
     a = ap.parse_args()
-    if a.cmd == "search": search(a.query, a.clipdir, a.n, a.orientation)
+    if a.cmd == "search": search(a.query, a.clipdir, a.n, a.orientation or default_orientation(a.clipdir))
     else: get(a.id, a.clipdir)
 
 

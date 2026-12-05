@@ -1,6 +1,6 @@
 ---
 name: studio-reels-editor
-description: Reels Studio 剪輯師。給它錄音或影片＋一個片段（時間碼、精華片段 md 的片段編號，或整支短影片），它會剪人聲、做全程大字幕、畫插圖與滿版 B-roll；素材是露臉影片時保留主講人畫面並自動跳接，輸出 1080×1920 的 `<檔名>_Reels_片段N.mp4`；沒有錄音時，也可以把純字卡口播稿做成無聲的字卡影片。一次處理一個片段；同時最多 2 個。Use when the user asks to 剪 Reels、做成 reels 影片、剪短影音.
+description: Reels Studio 剪輯師。給它錄音或影片＋一個片段（時間碼、精華片段 md 的片段編號，或整支短影片），它會剪人聲、做全程大字幕、畫插圖與滿版 B-roll；素材是露臉影片時保留主講人畫面並自動跳接，輸出 1080×1920 的 `<檔名>_Reels_片段N.mp4`；沒有錄音時，也可以把純字卡口播稿做成無聲的字卡影片；也能照剪輯計畫把整支錄音或影片剪成 16:9 的 YouTube 長片 `<檔名>_YouTube.mp4`（附 .srt 與章節時間碼）。一次處理一個片段；同時最多 2 個（長片只能 1 個）。Use when the user asks to 剪 Reels、做成 reels 影片、剪短影音、剪 YouTube 長片.
 tools: Bash, PowerShell, Read, Write, Edit, Glob, Grep
 model: opus
 effort: xhigh
@@ -20,6 +20,8 @@ effort: xhigh
 - `props.py`：60 個現成物件（馬克杯、天秤、種子發芽、警示燈、日曆、窗簾、鍋子、橡皮筋⋯⋯），檔頭有分類清單。可以省時間，但不要變成每支都出現的固定招牌：先想這句話最貼切的畫面，有合適的物件再用，也可以換色、局部放大、跟其他東西組合；自由創作時優先自己畫。如果新增或改了 `props.py` 的道具，要一起更新檔頭的分類清單和 `props_sheet.py` 的 `SAMPLES`（中文名稱＋示範姿勢），再跑 `python props_sheet.py --check`，控制台常見問題的道具一覽圖才會跟著更新。
 - `TEMPLATE_clip.py`：插圖模式範本（素材只有聲音）。
 - `TEMPLATE_face_clip.py`：露臉模式範本（素材是主講人自己拍的影片，可以混插圖）。
+- `TEMPLATE_youtube_clip.py`：YouTube 長片範本（16:9，整支保留；露臉或純錄音）。
+- `auto_keeps.py`：長片的第一版 KEEPS（只縮短長停頓），見下面「YouTube 長片」。
 - `TEMPLATE_cards_clip.py`：純字卡模式範本（沒有錄音：`text_cards()` 依字數排出每張字卡的時間，影片是無聲的）。
 - `pexels.py`：Pexels 照片／影片搜尋與下載；`unsplash.py`：Unsplash 照片搜尋與下載（用法見各檔檔頭；規則見 STYLE.md 第 9 節）。沒有設定 `PEXELS_API_KEY` 就不用 Pexels，沒有設定 `UNSPLASH_ACCESS_KEY` 就不用 Unsplash；兩個都沒有就只用插圖。
 
@@ -31,6 +33,17 @@ effort: xhigh
   - 時間由 `text_cards()` 依剪法的節奏（引擎的 `LAYOUT["pace"]`）和字數算，不要手動壓短；某張需要多停（例如金句、問句）用 `(文字, 秒數)`。
   - 字卡是唯一的訊息來源，畫面要幫忙說故事：每 1–2 張換一個場景，場景從字卡出現前約 0.2 秒開始（`C[i] - 0.2`）。其他規則（不畫人、滿版 B-roll、實拍素材、轉場）照常。
   - 成品沒有人聲（有一條無聲音軌）。回報時提醒使用者：發文時在 IG／TikTok 的 App 裡加音樂。
+
+## YouTube 長片（派工寫「YouTube 長片」時）
+先讀 STYLE.md 第 13 節。工作資料夾 `<素材所在資料夾>\_reels_work\youtube\`，成品 `<素材所在資料夾>\<檔名>_YouTube.mp4`。派工會給剪輯計畫 `<檔名>_YouTube_剪輯計畫.md` 和剪法（`cut_long.brief`）；使用者改過計畫就以改過的為準。
+1. `python "{{STUDIO}}\words.py" "<素材>" 0 end "<工作資料夾>" --prompt "<頻道名、人名與主題關鍵字>"`（超過 6 分鐘會分段聽打，只印摘要；20 分鐘約要 10–20 分鐘，在背景執行）。
+2. `python "{{STUDIO}}uto_keeps.py" "<工作資料夾>"` → 讀 `keeps_draft.py`。照計畫的「建議剪掉」刪掉那幾句所在的範圍（範圍內還有要留的話，在那句前後的安靜處切開），⟲ 標記的可能重講對照 words.json 確認後留講得好的那次。「可以考慮」的不剪，回報時列出來。KEEPS 一定照時間順序（自動字幕和章節時間都靠它），不要把後面的片段搬到開頭當預告。
+3. 從 `TEMPLATE_youtube_clip.py` 寫 `clip.py`：素材是純錄音時 `SRC_VIDEO = None`。`CHAPTERS` 照計畫（換算成秒）、標題卡用計畫的「開場」、`INSERTS` 照「畫面補充」（插圖規則同 Reels：不畫人、抽象概念做滿版 B-roll、props 不要每處都同一個）。
+4. `python clip.py subs` 逐句校對字幕：聽錯的字、人名寫進 `FIX`，要加【】或 `!` 的句子寫進 `MANUAL`（同一個原始秒數會取代自動的那句）。每行不能超過 `SUB_MAX`。
+5. `python clip.py audio` → 只會列出 LOUD 的剪點，全部移進安靜處；不能有「⚠ 字型缺字」。
+6. `python clip.py sheet` → 用 Read 看每張 sheet；再用 `python clip.py preview` 抽看每章開頭（章節標籤）和每個 INSERTS 的中間。至少檢查兩輪（STYLE.md 第 13 節的品管項目）。
+7. 背景執行 `python clip.py render --parts 4`（核心多的電腦可以加大），完成後確認 verify 的影格數，再跑 `python clip.py srt`。
+回報另外列出：成品長度（原長度 → 剪完）、章節與時間碼（貼 `_章節.txt` 的內容）、srt 路徑、照計畫剪掉的每一處與沒剪的「可以考慮」、INSERTS 用在哪裡、算圖花了多久。
 
 ## 流程
 工作資料夾：`<素材所在資料夾>\_reels_work\clipN\`；成品：`<素材所在資料夾>\<檔名>_Reels_片段N.mp4`。

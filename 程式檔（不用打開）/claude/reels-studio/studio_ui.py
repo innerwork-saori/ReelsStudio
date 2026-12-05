@@ -515,6 +515,54 @@ def file_url(p):
 def recent_projects():
     return [p for p in state().get("recent", []) if os.path.isdir(p)]
 
+def is_output(name):
+    """a video Reels Studio made (a Reels clip or the YouTube long video), not material"""
+    return "_Reels_" in name or bool(re.search(r"_YouTube(_[^\\/]*)?\.(mp4|mov)$", name, re.I))
+
+def section_block(md, word):
+    """the first code block under the heading that contains `word` (studio-caption-writer's YouTube format)"""
+    heads = list(re.finditer(r"^(#{1,4})\s+(.*)$", md, re.M))
+    for i, h in enumerate(heads):
+        if word in h.group(2):
+            end = next((x.start() for x in heads[i + 1:] if len(x.group(1)) <= len(h.group(1))), len(md))
+            block = re.search(r"```[^\n]*\n(.*?)\n```", md[h.end():end], re.S)
+            return block.group(1).strip() if block else None
+    return None
+
+def scan_long(folder, names, deep, project, has_transcript, problems):
+    """the YouTube long video line of a folder: <name>_YouTube_剪輯計畫.md → <name>_YouTube.mp4 (+ .srt, _章節.txt)
+    → <name>_YouTube_文案.md → 發文包\\YouTube\\"""
+    want = bool((project.get("long") or {}).get("want"))
+    def one(rx): return next((n for n in deep if re.search(rx, os.path.basename(n))), None)
+    plan, cap_md = one(r"_YouTube_剪輯計畫\.md$"), one(r"_YouTube_文案\.md$")
+    video = next((n for n in names if re.search(r"_YouTube\.mp4$", n)), None)
+    if not (want or plan or video or cap_md): return {"want": False}
+    pack_dir = os.path.join(folder, "發文包", "YouTube")
+    out = {"want": True, "plan": plan, "plan_confirmed": bool((project.get("long") or {}).get("plan_confirmed")),
+           "caption_file": cap_md, "pack": os.path.isdir(pack_dir), "video": None}
+    if video:
+        base = os.path.join(folder, video[:-4])
+        size = try_read(os.path.getsize, base + ".mp4", problems=problems)
+        chapters = try_read(read_text, base + "_章節.txt", problems=None) if os.path.exists(base + "_章節.txt") else None
+        thumb = os.path.join(pack_dir, "thumbnail.jpg")
+        out["video"] = {"name": video, "path": base + ".mp4", "video": file_url(base + ".mp4"),
+                        "size_mb": round(size / 1e6, 1) if size is not None else None,
+                        "srt": video[:-4] + ".srt" if os.path.exists(base + ".srt") else None,
+                        "chapters": chapters.strip() if chapters else None,
+                        "thumb": file_url(thumb) + f"&v={os.path.getmtime(thumb):.0f}" if os.path.exists(thumb) else None}
+    if cap_md:
+        md = try_read(read_text, os.path.join(folder, cap_md), problems=problems) or ""
+        out["title"], out["description"], out["tags"] = (section_block(md, w) for w in ("標題", "說明欄", "標籤"))
+    steps = [
+        {"key": "transcript", "label": "逐字稿（跟 Reels 共用）", "done": has_transcript},
+        {"key": "plan", "label": "剪輯計畫", "done": bool(plan) and (out["plan_confirmed"] or bool(video)), "files": [plan] if plan else []},
+        {"key": "video", "label": "剪好的長片", "done": bool(video), "files": [video] if video else []},
+        {"key": "captions", "label": "標題、說明欄、標籤", "done": bool(cap_md), "files": [cap_md] if cap_md else []},
+        {"key": "pack", "label": "上傳包", "done": out["pack"], "files": ["發文包\\YouTube"] if out["pack"] else []},
+    ]
+    out["steps"] = steps
+    return out
+
 def caption_from_md(md, n):
     """the first code block under a heading that names 片段N (studio-caption-writer's format)"""
     heads = list(re.finditer(r"^(#{1,4})\s+(.*)$", md, re.M))
@@ -543,7 +591,7 @@ def scan_project(folder):
         except OSError: pass
     def has(suffix): return [n for n in deep if n.endswith(suffix)]
     captions = [n for n in deep if re.search(r"_Reels_\w*文案\.md$", n)]   # _Reels_文案.md, older _Reels_IG文案.md
-    sources = [n for n in deep if n.lower().endswith(SOURCE_EXT) and "_Reels_" not in os.path.basename(n)]
+    sources = [n for n in deep if n.lower().endswith(SOURCE_EXT) and not is_output(os.path.basename(n))]
     clips = []
     for n in names:
         m = re.match(r"(.+)_Reels_片段(\d+)\.mp4$", n)
@@ -596,7 +644,10 @@ def scan_project(folder):
     md = try_read(read_text, os.path.join(folder, picks_md[0]), problems=problems) if picks_md else None
     # the 剪法 snapshot Claude reads: kept current once there is material (an empty folder is left untouched)
     cut = sync_cut(folder, write=steps[0]["done"] and not problems)
-    return {"folder": folder, "steps": steps, "clips": clips, "recent": rec[:8], "problems": problems, "cut": cut,
+    project = read_project(folder)
+    long = scan_long(folder, names, deep, project, bool(has("_逐字稿.txt")), problems)
+    if long["want"]: long["cut"] = sync_cut_long(folder, write=not problems)
+    return {"folder": folder, "steps": steps, "clips": clips, "recent": rec[:8], "problems": problems, "cut": cut, "long": long,
             "sources": sources, "scripts": scripts, "cards": cards, "project": read_project(folder),
             "picks": parse_picks(md) if md else [], "picks_file": picks_md[0] if picks_md else None}
 
@@ -641,11 +692,22 @@ def save_project(body):
         if CR.clean_over(c.get("over")): cut["over"] = CR.clean_over(c.get("over"))
         p["cut"] = cut
         p["cut"] = folder_cut(folder, p)
+    if "long" in body:                        # the YouTube long video line: wanted, plan looked at
+        lg = dict(p.get("long") or {})
+        for k in ("want", "plan_confirmed"):
+            if k in (body["long"] or {}): lg[k] = bool(body["long"][k])
+        p["long"] = lg
+        if lg.get("want"): p["cut_long"] = folder_cut_long(folder, p)
+    if "cut_long" in body:                    # the long video's own changes on top of the YouTube 片型
+        over = CR.clean_over((body["cut_long"] or {}).get("over"))
+        p["cut_long"] = {"over": over} if over else {}
+        p["cut_long"] = folder_cut_long(folder, p)
     if "picks" in body:
         items = [{"n": int(x["n"]), "title": " ".join(str(x.get("title", "")).split())[:80]} for x in body["picks"]]
         p["picks"] = {"confirmed": bool(items), "items": items, "updated": time.strftime("%Y-%m-%d %H:%M")}
     if "cover" in body:                       # one clip's cover: seconds, "auto" (Claude picks), or "title" (the default)
-        n, at = str(int(body["cover"]["n"])), body["cover"]["at"]
+        n, at = body["cover"]["n"], body["cover"]["at"]
+        n = "youtube" if n == "youtube" else str(int(n))      # "youtube": the long video's thumbnail frame
         covers = dict(p.get("covers") or {})
         if at == "title": covers.pop(n, None)
         else: covers[n] = "auto" if at == "auto" else round(max(0.0, float(at)), 2)
@@ -688,6 +750,9 @@ def brand_dir_for(p):
 def set_cover(body):
     """save which frame one clip's cover uses; when the clip has a publish pack and the frame is known, remake the cover"""
     folder = check_project(body["folder"])
+    if body["n"] == "youtube":                # the long video's thumbnail: Claude adds the title text, so only remember it
+        p = save_project({"folder": folder, "cover": {"n": "youtube", "at": body["at"]}})
+        return {"project": p, "made": False, "auto": body["at"] == "auto", "pack": os.path.isdir(os.path.join(folder, "發文包", "YouTube"))}
     n, at = int(body["n"]), body["at"]
     p = save_project({"folder": folder, "cover": {"n": n, "at": at}})
     clip = next(iter(glob.glob(os.path.join(glob.escape(folder), f"*_Reels_片段{n}.mp4"))), None)
@@ -726,7 +791,7 @@ def detect_format(folder, p):
         if d in ("_reels_work", "發文包") or d.startswith((".", "_")) or not os.path.isdir(os.path.join(folder, d)): continue
         try: deep += os.listdir(os.path.join(folder, d))
         except OSError: pass
-    return "talk" if any(n.lower().endswith((".mp4", ".mov")) and "_Reels_" not in n for n in deep) else "anim"
+    return "talk" if any(n.lower().endswith((".mp4", ".mov")) and not is_output(n) for n in deep) else "anim"
 
 def folder_cut(folder, p):
     """the "cut" written into _reels_studio.json: the folder's own choices plus the resolved result for Claude and reels_lib"""
@@ -751,6 +816,25 @@ def sync_cut(folder, p=None, write=True):
     new = folder_cut(folder, p)
     if write and new != p.get("cut"):
         p["cut"] = new
+        try: write_text(os.path.join(folder, PROJECT_FILE), json.dumps(p, ensure_ascii=False, indent=2) + "\n")
+        except OSError as e: print("could not update", folder, repr(e))
+    return new
+
+def folder_cut_long(folder, p):
+    """the "cut_long" written into _reels_studio.json: the YouTube 片型's defaults plus this folder's own changes"""
+    own = p.get("cut_long") or {}
+    over = CR.clean_over(own.get("over"))
+    settings = CR.resolve(CR.LONG_FORMAT, None, over)
+    out = {"over": over} if over else {}
+    out.update(format_used=CR.LONG_FORMAT, settings=settings, brief=CR.brief(CR.LONG_FORMAT, settings, None, set(over)),
+               _說明="YouTube 長片的剪法：控制台算好的。剪輯師照 brief 做；settings 是同一份設定的數值。")
+    return out
+
+def sync_cut_long(folder, p=None, write=True):
+    p = read_project(folder) if p is None else p
+    new = folder_cut_long(folder, p)
+    if write and new != p.get("cut_long"):
+        p["cut_long"] = new
         try: write_text(os.path.join(folder, PROJECT_FILE), json.dumps(p, ensure_ascii=False, indent=2) + "\n")
         except OSError as e: print("could not update", folder, repr(e))
     return new
@@ -806,7 +890,8 @@ def recipe_usage(recipes):
 def recipes_state():
     recipes = CR.load_recipes()
     return {"recipes": recipes, "usage": recipe_usage(recipes), "default": CR.DEFAULT,
-            "formats": CR.FORMATS, "triggers": CR.TRIGGERS, "actions": CR.ACTIONS}
+            "formats": {k: CR.FORMATS[k] for k in CR.SHORT_FORMATS}, "long_format": CR.FORMATS[CR.LONG_FORMAT],
+            "triggers": CR.TRIGGERS, "actions": CR.ACTIONS}
 
 def recipe_name(s):
     s = " ".join((s or "").split())[:30]
@@ -1068,6 +1153,9 @@ def open_path(p, reveal=False):
         return _launch_in_front(lambda: os.startfile(p), os.path.basename(p))
     if os.path.basename(p) in ("BRAND.md", "brand.json") and under(p, brand_dirs()) and os.path.exists(p):
         if MAC: return subprocess.Popen(["open", "-t", p])        # the default plain-text editor (TextEdit)
+        return _launch_in_front(lambda: subprocess.Popen(["notepad", p]), os.path.basename(p))
+    if p.endswith("_YouTube_剪輯計畫.md") and under(p, recent_projects()) and os.path.isfile(p):   # the long video's plan, to read / edit
+        if MAC: return subprocess.Popen(["open", "-t", p])
         return _launch_in_front(lambda: subprocess.Popen(["notepad", p]), os.path.basename(p))
     raise ValueError("這個位置不能從控制台打開")
 

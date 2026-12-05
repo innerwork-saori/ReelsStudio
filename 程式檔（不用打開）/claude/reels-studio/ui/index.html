@@ -194,6 +194,10 @@
   .folderhead h2 { margin: 0; overflow-wrap: anywhere; }
   .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
   .clip video { width: 100%; aspect-ratio: 9 / 16; background: #222; border-radius: 12px; display: block; }
+  .longvid video { width: 100%; max-width: 820px; aspect-ratio: 16 / 9; background: #222; border-radius: 12px; display: block; }
+  .longvid pre { white-space: pre-wrap; background: var(--code); border-radius: 10px; padding: 10px 12px; max-height: 220px; overflow: auto;
+    font-family: inherit; font-size: 15px; margin: 6px 0; }
+  .longvid .thumb { width: 320px; max-width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
   .clip h3 { margin: 10px 0 2px; overflow-wrap: anywhere; }
   .clip pre { white-space: pre-wrap; background: var(--code); border-radius: 10px; padding: 10px 12px; max-height: 220px; overflow: auto;
     font-family: inherit; font-size: 15px; margin: 8px 0; }
@@ -737,6 +741,21 @@
       <p class="muted small">用了 Unsplash 的照片，發文時必須標註攝影師，發文包會幫你寫進文案。</p></details>
     <details><summary>控制台說讀不到檔案或影片</summary>
       <p>檔案放在外接硬碟或雲端資料夾時常會這樣。確認硬碟接好、雲端檔案已經下載到電腦上，再按資料夾旁的「重新讀取」。</p></details>
+  </div>
+
+  <div class="card faq">
+    <h2>YouTube 長片</h2>
+    <details><summary>可以做 YouTube 的橫式長片嗎？</summary>
+      <p>可以。在「做影片」打開素材資料夾，往下捲到「YouTube 長片（16:9 橫式）」，按「這個資料夾也要做 YouTube 長片」，再照那裡的句子貼給 Claude。長片會整支保留，只剪掉停頓、重講和說錯的地方；分章節，畫面下方一行字幕，偶爾放插圖或字卡補充。露臉影片和純錄音（Podcast）都可以，純錄音會用頻道背景、會跟著聲音動的圓形徽章和章節標題當畫面。</p>
+      <button class="btn ghost small" data-go="make">去做影片</button></details>
+    <details><summary>長片會做哪些東西？</summary>
+      <p>Claude 先寫一份剪輯計畫（<code>…_YouTube_剪輯計畫.md</code>）：章節、建議剪掉的地方、哪裡放插圖、影片標題的候選。你看過、按「計畫看過了」才開始剪。剪好後有：1920×1080 的影片（<code>…_YouTube.mp4</code>）、字幕檔（<code>.srt</code>，上傳到 YouTube 當 CC 字幕）、說明欄用的章節時間碼，接著是標題、說明欄、標籤，最後在 <code>發文包\YouTube</code> 整理好縮圖和上傳清單。上傳由你自己操作。</p></details>
+    <details><summary>長片跟 Reels 可以一起做嗎？</summary>
+      <p>可以，同一個資料夾兩條線各做各的，逐字稿共用。建議先做長片，再挑 3–5 段做成 Reels／Shorts，Shorts 的留言置頂長片的連結。</p></details>
+    <details><summary>長片要剪多久？</summary>
+      <p>聽打和算圖比較久：20 分鐘的露臉影片，聽打約 10–20 分鐘，算圖約 1–2 小時（會分成幾段同時算）。Claude 會在背景做，完成會告訴你；這段時間電腦可以照常用，只是會比較慢。</p></details>
+    <details><summary>長片的剪法可以調嗎？</summary>
+      <p>長片有自己的剪法（「YouTube 長片」：節奏慢、每 1–2 分鐘一處插圖或字卡、章節卡），跟 Reels 的剪法分開，在長片那一區的「長片的剪法」可以看到。想調整的話直接寫在要複製的句子裡，例如「長片節奏快一點」「長片不要插圖」。</p></details>
   </div>
 
   <div class="card faq">
@@ -1825,6 +1844,8 @@ async function loadProject(path) {
     ? h("div", { class: "note ok" }, h("b", {}, "都準備好了！"), " 看完影片、複製文案，就可以到 IG／TikTok 發文了。發文清單在 ",
         h("span", { class: "file" }, "發文包\\發文清單.md"), "。", r.cards ? "純字卡影片沒有聲音，發文時記得在 App 裡加音樂。" : "") : "";
   body.append(h("div", { class: "card" }, h("h2", {}, "一步一步做"), steps, done));
+  const long = longCard(r);
+  if (long) body.append(long);
   const old = oldWishes(r);
   if (old) body.append(old);
   // clips: the videos first, then what to change, then (when they were just cut) the way on
@@ -1846,6 +1867,91 @@ async function loadProject(path) {
            h("button", { class: "btn ghost small", onclick: () => api("/api/open", { path: c.path, reveal: true }).catch(e => toast(e.message)) }, "在資料夾中顯示")]);
   })));
   if (S.cut && r.cut) body.append(feedbackCard(r, curKey === "captions" && needsLook(r)));
+}
+
+// ---------------- YouTube 長片 (16:9): a second line beside the Reels one, same folder, same transcript ----------------
+const longCtx = r => { const b = projectBrand(r);
+  return `（素材資料夾：${r.folder}${b ? `；風格：${b.brand.name}` : ""}；剪法：YouTube 長片）`; };
+function longNext(r) {
+  // [what is going on, what to tell Claude, the step it belongs to]
+  const L = r.long, p = r.project || {}, done = k => (L.steps.find(s => s.key === k) || {}).done;
+  if (!r.steps[0].done) return ["先把錄音或影片放進這個資料夾，再按「重新讀取」。", "", "transcript"];
+  if (!L.plan) return [done("transcript") ? "逐字稿已經有了。Claude 會照它寫剪輯計畫：章節、建議剪掉的重講、哪裡放插圖、影片標題。"
+                                       : "Claude 會先聽打逐字稿，再寫剪輯計畫：章節、建議剪掉的重講、哪裡放插圖、影片標題。",
+                   "幫我把這個檔案做成 YouTube 長片", done("transcript") ? "plan" : "transcript"];
+  if (!L.plan_confirmed && !L.video) return ["剪輯計畫寫好了！打開看看章節和要剪掉的地方，想改可以直接改檔案，或跟 Claude 說。看完按「計畫看過了」。", null, "plan"];
+  if (!L.video) return ["計畫確定了。長片算圖比較久（20 分鐘的影片大約 1–2 小時），Claude 會在背景做，完成會告訴你。", "照剪輯計畫幫我剪 YouTube 長片", "video"];
+  if (!L.caption_file) return ["長片剪好了！先看看下面的影片，再請 Claude 寫標題、說明欄（含章節時間碼）和標籤。", "幫我寫 YouTube 長片的標題、說明欄和標籤", "captions"];
+  if (!L.pack) return ["最後一步：縮圖、字幕檔和上傳清單整理在一起。縮圖想用哪一格，可以先在下面的影片選。", "幫我整理 YouTube 長片的上傳包", "pack"];
+  return null;
+}
+function longSayBox(r, next) {
+  const ta = h("textarea", { class: "sayedit", rows: 2, "aria-label": "要跟 Claude 說的話" });
+  ta.value = next[1];
+  return h("div", { class: "note ok" }, h("b", { class: "t" }, "現在要做的事"), next[0] ? h("div", {}, next[0]) : "",
+    h("div", { class: "muted small", style: "margin-top:6px" }, "在 Claude 桌面 App 開一個新的對話，貼上這句話送出（可以加上你的要求，例如「節奏快一點」「純錄音，沒有畫面」「也幫我做 3 支 Shorts」）："),
+    ta, h("div", { class: "muted small ctxline" }, "複製時會自動加在後面：", h("span", {}, longCtx(r))),
+    h("div", { class: "actions", style: "margin-top:6px" }, h("button", { class: "btn small", onclick: () => {
+      const say = ta.value.trim();
+      if (!say) { toast("請先寫下要跟 Claude 說的話"); ta.focus(); return; }
+      copy(say + longCtx(r)); } }, "複製這句話")));
+}
+function longCard(r) {
+  const L = r.long;
+  if (!L) return null;
+  const save = async (body, msg) => { try { await api("/api/project-save", { folder: r.folder, ...body }); if (msg) toast(msg); loadProject(r.folder); }
+                                      catch (err) { toast(err.message); } };
+  const head = h("h2", {}, "YouTube 長片（16:9 橫式）");
+  if (!L.want)
+    return h("div", { class: "card" }, head,
+      h("p", { class: "muted" }, "同一份錄音或影片，也可以做成一支完整的橫式長片：只剪掉停頓和重講，分章節，下方一行字幕，另外給你字幕檔（.srt）和說明欄用的章節時間碼。露臉影片或純錄音都可以。做好長片之後，上面的 Reels／Shorts 照常可以做。"),
+      h("div", { class: "actions" }, h("button", { class: "btn small", onclick: () => save({ long: { want: true } }, "好，這個資料夾也做 YouTube 長片") }, "這個資料夾也要做 YouTube 長片")));
+  const next = r.problems && r.problems.length ? null : longNext(r);
+  const cur = next ? next[2] : null;
+  const steps = h("ol", { class: "steps" }, L.steps.map(s => {
+    const isCur = s.key === cur, extra = [];
+    if (isCur && next[1]) extra.push(longSayBox(r, next));
+    if (isCur && next[1] === null) extra.push(h("div", { class: "note ok" }, h("b", { class: "t" }, "現在要做的事"), h("div", {}, next[0]),
+      h("div", { class: "actions", style: "margin-top:6px" },
+        h("button", { class: "btn ghost small", onclick: () => api("/api/open", { path: r.folder + "\\" + L.plan }).catch(e => toast(e.message)) }, "打開剪輯計畫"),
+        h("button", { class: "btn small", onclick: () => save({ long: { plan_confirmed: true } }, "好，接著請 Claude 照計畫剪") }, "計畫看過了"))));
+    if (isCur && !next[1] && next[1] !== null) extra.push(h("div", { class: "note" }, next[0]));
+    return h("li", { class: s.done && !isCur ? "done" : isCur ? "current" : "" },
+      h("span", { class: "mark" }, s.done && !isCur ? "✓" : isCur ? "●" : "○"),
+      h("div", {}, h("div", { class: "label" }, s.label, isCur ? "　← 現在在這裡" : ""),
+        (s.files || []).length ? h("div", { class: "files" }, s.files.join("、")) : "",
+        extra.length ? h("div", { class: "stepbody" }, extra) : ""));
+  }));
+  const cutInfo = L.cut ? h("details", { style: "margin-top:8px" }, h("summary", { class: "small" }, "長片的剪法（Claude 照這個剪）"),
+    h("ul", { class: "small" }, L.cut.brief.map(x => h("li", {}, x))),
+    h("div", { class: "muted small" }, "長片有自己的剪法，跟上面 Reels 的剪法分開。想調整的話，直接寫在要複製的那句話裡，例如「長片節奏快一點」「長片不要插圖」。")) : "";
+  const parts = [head, steps, cutInfo];
+  const v = L.video;
+  if (v) {
+    const video = h("video", { src: v.video + "#t=1", controls: true, preload: "metadata", poster: v.thumb || null, playsinline: true });
+    video.addEventListener("error", () => video.replaceWith(h("div", { class: "note" }, "這支影片現在讀不到。如果放在外接硬碟上，請確認硬碟有接好，再按上面的「重新讀取」。")), { once: true });
+    const at = ((r.project || {}).covers || {}).youtube;
+    const setThumb = async val => { try { const res = await api("/api/cover", { folder: r.folder, n: "youtube", at: val });
+        toast(res.pack ? "已記下。跟 Claude 說「重新做 YouTube 縮圖」" : "已記下，整理上傳包時會用這一格"); loadProject(r.folder); } catch (err) { toast(err.message); } };
+    parts.push(h("div", { class: "longvid", style: "margin-top:12px" }, video,
+      h("div", { class: "muted small", style: "margin-top:4px" }, v.size_mb === null ? v.name : `${v.name}・${v.size_mb} MB`, v.srt ? `・字幕檔 ${v.srt}` : ""),
+      h("div", { class: "coverrow" }, h("div", { class: "small" }, h("b", {}, "縮圖用的畫面："),
+          typeof at === "number" ? `第 ${at.toFixed(1)} 秒那一格` : at === "auto" ? "交給 Claude 挑" : "照剪輯計畫的建議"),
+        h("div", { class: "actions" },
+          h("button", { type: "button", class: "btn ghost small", title: "先把影片拖到想要的畫面，再按這裡", onclick: () => setThumb(Math.round(video.currentTime * 100) / 100) }, "用目前這一格"),
+          at !== undefined ? h("button", { type: "button", class: "btn ghost small", onclick: () => setThumb("title") }, "改回計畫的建議") : "")),
+      v.thumb ? h("img", { class: "thumb", src: v.thumb, alt: "YouTube 縮圖" }) : "",
+      v.chapters ? [h("h3", {}, "章節（貼在說明欄）"), h("pre", {}, v.chapters)] : "",
+      L.title ? [h("h3", {}, "標題"), h("pre", {}, L.title), h("button", { class: "btn small", onclick: () => copy(L.title) }, "複製標題")] : "",
+      L.description ? [h("h3", {}, "說明欄"), h("pre", {}, L.description), h("button", { class: "btn small", onclick: () => copy(L.description) }, "複製說明欄")] : "",
+      L.tags ? [h("h3", {}, "標籤"), h("pre", {}, L.tags), h("button", { class: "btn small", onclick: () => copy(L.tags) }, "複製標籤")] : "",
+      h("div", { class: "actions", style: "margin-top:8px" },
+        h("button", { class: "btn ghost small", onclick: () => api("/api/open", { path: v.path, reveal: true }).catch(e => toast(e.message)) }, "在資料夾中顯示"))));
+  }
+  if (!next && !(r.problems && r.problems.length))
+    parts.push(h("div", { class: "note ok" }, h("b", {}, "長片都準備好了！"), " 照 ", h("span", { class: "file" }, "發文包\\發文清單.md"),
+      " 的 YouTube 那一節上傳：影片、標題和說明欄、縮圖、字幕檔。上傳由你自己操作。"));
+  return h("div", { class: "card" }, parts);
 }
 
 // right after cutting, the 文案 sentence waits until the clips were watched (remembered per set of clips)

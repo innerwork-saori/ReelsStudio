@@ -19,11 +19,26 @@ CLI of a clip script:
   python clip.py sheet            preview frame at 70% of every scene -> sheet_*.png contact sheets (read them!)
   python clip.py preview 3.2 7.5  specific seconds -> preview_XX.XX.png
   python clip.py render           full MP4 (+ verify), then deletes the sheet / preview images (remake them to check again)
+  python clip.py render --parts 4 the same, rendered in 4 processes at once (long videos; default = half the CPU cores)
+  python clip.py srt              <out>.srt subtitles + <out>_章節.txt chapter times (YouTube long-form)
+  python clip.py subs             list every subtitle (source second, output second, text) to proofread
+
+Canvas: 9:16 1080x1920 (Reels / Shorts) unless the clip script sets os.environ["REELS_ASPECT"] = "16:9" BEFORE
+importing this module (TEMPLATE_youtube_clip.py does): then 1920x1080 for YouTube long-form, with lower-third
+subtitles (draw_subtitle_lower), chapter_card(), podcast_bg() for audio-only recordings, and the title / end cards
+laid out for a landscape screen. Nothing changes for 9:16.
 """
-import math, os, sys, random, glob, json, re
+import math, os, sys, random, glob, json, re, bisect
 import numpy as np, skia, av, soundfile as sf
 
-W, H, FPS = 1080, 1920, 30
+ASPECT = os.environ.get("REELS_ASPECT", "9:16").strip()
+if ASPECT not in ("9:16", "16:9"):
+    print(f"[reels_lib] REELS_ASPECT={ASPECT!r} is not 9:16 or 16:9, using 9:16"); ASPECT = "9:16"
+PORTRAIT = ASPECT == "9:16"
+W, H, FPS = (1080, 1920, 30) if PORTRAIT else (1920, 1080, 30)
+# decoration coordinates are written for 1080x1920; KX / KY move them onto the canvas (exactly 1.0 on 9:16)
+KX, KY = W / 1080, H / 1920
+KS = min(KX, KY) ** 0.5                     # size of corner decorations (ferns ...) on a landscape canvas
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------- brand (brand.json) ----------------
@@ -234,7 +249,8 @@ def _cut():
         m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
         try: raw = json.load(open(os.path.join(BRAND_DIR, "brand.json"), encoding="utf-8"))
         except Exception: raw = {}
-        return m.engine_settings(_project(), raw)
+        if PORTRAIT: return m.engine_settings(_project(), raw)
+        return m.engine_settings(_project(), raw, long=True)     # 16:9: the folder's YouTube 剪法 (cut_long)
     except Exception as e:
         print(f"[reels_lib] could not read the 剪法 ({e!r}), using brand.json layout"); return None
 
@@ -310,11 +326,19 @@ LINE_INK = mix(INK, BG, 0.42) if STYLE["line"] == "soft" else INK
 # style "motion": eback()'s overshoot (every pop-in, including the clip script's own) and transition length
 MOTION_S = {"bouncy": 1.0, "snappy": 0.35, "gentle": 0.0}[STYLE["motion"]]
 
-SAFE_TOP, SAFE_BOTTOM = 250, H - 250        # IG UI covers these; nothing important outside
-SUB_Y = {"low": 1500, "middle": 1180}[LAYOUT["subtitle_pos"]]          # subtitle box centre
-SUB_SZ, SUB_LH, SUB_MAX = {"s": (70, 94, 13), "m": (82, 108, 12), "l": (96, 124, 10)}[LAYOUT["subtitle_size"]]
-# main illustration band: above the subtitles (low), or above them with a little room below (middle: 1340-1640)
-ILLU_TOP, ILLU_BOTTOM = (380, 1300) if LAYOUT["subtitle_pos"] == "low" else (380, 1020)
+if PORTRAIT:
+    SAFE_TOP, SAFE_BOTTOM = 250, H - 250        # IG UI covers these; nothing important outside
+    SUB_Y = {"low": 1500, "middle": 1180}[LAYOUT["subtitle_pos"]]          # subtitle box centre
+    SUB_SZ, SUB_LH, SUB_MAX = {"s": (70, 94, 13), "m": (82, 108, 12), "l": (96, 124, 10)}[LAYOUT["subtitle_size"]]
+    # main illustration band: above the subtitles (low), or above them with a little room below (middle: 1340-1640)
+    ILLU_TOP, ILLU_BOTTOM = (380, 1300) if LAYOUT["subtitle_pos"] == "low" else (380, 1020)
+else:
+    # 16:9 YouTube: one lower-third subtitle line (two at most); the YouTube player covers little, so a thin margin.
+    # subtitle_pos / subtitle_size from brand.json still choose the size; "middle" is ignored (a lower third only)
+    SAFE_TOP, SAFE_BOTTOM = 60, H - 60
+    SUB_SZ, SUB_LH, SUB_MAX = {"s": (40, 54, 26), "m": (46, 60, 24), "l": (54, 68, 20)}[LAYOUT["subtitle_size"]]
+    SUB_Y = H - 96                              # centre of a one-line subtitle bar
+    ILLU_TOP, ILLU_BOTTOM = 110, H - 190
 
 # ---------------- maths / easing ----------------
 def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))
@@ -366,6 +390,30 @@ class Xf:
         if s.sc != 1: s.c.scale(s.sc, s.sc)
         return s.c
     def __exit__(s, *a): s.c.restore()
+
+_STAGE = []      # canvas matrices outside the stage(s) being drawn (screen_space() goes back to the innermost)
+
+class stage:
+    """with stage(c, cy, sc): draw a block laid out for the 1080-wide 9:16 canvas (its own x 0..1080, centred on its
+    y = cy) in the middle of a 16:9 canvas, scaled by sc — how the end card looks right on a landscape screen.
+    A no-op on 9:16 (the block is already on its own canvas)."""
+    def __init__(s, c, cy=960, sc=1.0): s.c, s.cy, s.sc = c, cy, sc
+    def __enter__(s):
+        if PORTRAIT: return s.c
+        s.c.save(); _STAGE.append(s.c.getTotalMatrix())
+        s.c.translate(W / 2, H / 2); s.c.scale(s.sc, s.sc); s.c.translate(-540, -s.cy)
+        return s.c
+    def __exit__(s, *a):
+        if not PORTRAIT: _STAGE.pop(); s.c.restore()
+
+class screen_space:
+    """inside a stage(): draw in real canvas pixels again (full-screen washes, letterbox bars); otherwise a no-op"""
+    def __init__(s, c): s.c, s.on = c, bool(_STAGE)
+    def __enter__(s):
+        if s.on: s.c.save(); s.c.setMatrix(_STAGE[-1])
+        return s.c
+    def __exit__(s, *a):
+        if s.on: s.c.restore()
 
 def font(sz): return skia.Font(FONT, sz)
 
@@ -559,8 +607,13 @@ def mic(c):
     for i in range(5): c.drawLine(-40, -110 + i * 26, 40, -110 + i * 26, P(WHITE, 0.6, stroke=6))
 
 # ---------------- consistent background + decoration layer ----------------
-SPARKS = [(80, 420, 22, SUN), (1000, 520, 18, ACC), (60, 1180, 16, ROSE), (1015, 1120, 24, SUN),
-          (140, 760, 12, ACC), (950, 860, 14, SAGE), (900, 330, 12, ROSE), (190, 330, 10, SAGE)]
+def _xy(pts):
+    """decoration points written for 1080x1920, moved onto the canvas (unchanged on 9:16)"""
+    return [(x * KX, y * KY) for x, y in pts]
+
+SPARKS = [(x * KX, y * KY, r, col) for x, y, r, col in
+          [(80, 420, 22, SUN), (1000, 520, 18, ACC), (60, 1180, 16, ROSE), (1015, 1120, 24, SUN),
+           (140, 760, 12, ACC), (950, 860, 14, SAGE), (900, 330, 12, ROSE), (190, 330, 10, SAGE)]]
 
 def sprig(c, x, y, ang, ln, col, a=1.0, n=7, bend=0.12):
     """a hand-drawn fern sprig: curved stem from (x, y) pointing ang degrees from straight up, n pairs of outlined leaves"""
@@ -577,36 +630,37 @@ def sprig(c, x, y, ang, ln, col, a=1.0, n=7, bend=0.12):
         leaf(0, -ln, ln * 0.11, -90)
 
 # (x, y, angle, length, colour key) — big ferns hug the corners, small terracotta sprigs fill the gaps
-LEAVES = [(1080, 40, -140, 520, "sage"), (-20, 900, 40, 460, "sage"), (40, 1900, 25, 480, "sage"),
-          (1090, 1450, -35, 420, "sage"), (120, 260, -150, 210, "acc"), (60, 1640, 30, 190, "acc")]
+LEAVES = [(x * KX, y * KY, ang, ln * KS, col) for x, y, ang, ln, col in
+          [(1080, 40, -140, 520, "sage"), (-20, 900, 40, 460, "sage"), (40, 1900, 25, 480, "sage"),
+           (1090, 1450, -35, 420, "sage"), (120, 260, -150, 210, "acc"), (60, 1640, 30, 190, "acc")]]
 
 def deco(c, t, a=1.0):
     """the channel's decoration layer (style "background"): sparkles + rings / none / a few pencil marks / soft glints"""
     bgs = STYLE["background"]
     if bgs in ("plain", "leaves", "notes"): return    # leaves / notes: the sprigs / corner notes are part of paper_bg
     if bgs == "tech":                        # small crosshairs + blinking data dots in the margins
-        for i, (x, y) in enumerate([(70, 470), (1010, 760), (90, 1240)]):
+        for i, (x, y) in enumerate(_xy([(70, 470), (1010, 760), (90, 1240)])):
             r = 14; yy = y + 4 * math.sin(t * 1.3 + i); pl = P(ACC, 0.45 * a, stroke=3, raw=True)
             c.drawLine(x - r, yy, x + r, yy, pl); c.drawLine(x, yy - r, x, yy + r, pl)
         for i, x in enumerate((985, 1003, 1021)):
-            c.drawRect(skia.Rect.MakeXYWH(x, 430, 10, 10), P(SUN if i == 1 else ACC, a * (0.25 + 0.6 * (math.sin(t * 4 + i * 1.4) > 0))))
+            c.drawRect(skia.Rect.MakeXYWH(x + W - 1080, 430 * KY, 10, 10), P(SUN if i == 1 else ACC, a * (0.25 + 0.6 * (math.sin(t * 4 + i * 1.4) > 0))))
         return
     if bgs == "film":                        # a few dust motes drifting through the light
         for i in range(7):
-            x = (130 + i * 157 + t * (9 + i * 3)) % W; y = 420 + (i * 233 + 40 * math.sin(t * 0.5 + i)) % 1100
+            x = (130 + i * 157 + t * (9 + i * 3)) % W; y = (420 + (i * 233 + 40 * math.sin(t * 0.5 + i)) % 1100) * KY
             c.drawCircle(x, y, 2.2 + (i % 3), P(FG, (0.10 + 0.08 * math.sin(t * 1.7 + i)) * a, blur=1.5))
         return
     if bgs == "blobs":
         for i, (x, y, r, col) in enumerate(SPARKS):
             star4(c, x, y + 6 * math.sin(t * 1.4 + i), r * (0.65 + 0.35 * math.sin(t * 2.6 + i * 1.3)), col, a)
-        for i, (x, y) in enumerate([(110, 1010), (980, 980), (930, 420)]):
+        for i, (x, y) in enumerate(_xy([(110, 1010), (980, 980), (930, 420)])):
             c.drawCircle(x, y + 5 * math.sin(t * 2 + i), 9, P(FG, 0.25 * a, stroke=4))
     elif bgs == "grid":                      # doodles in the notebook margin
-        for i, (x, y) in enumerate([(48, 470), (48, 1080)]):
+        for i, (x, y) in enumerate([(48, 470 * KY), (48, 1080 * KY)]):
             star4(c, x, y + 4 * math.sin(t * 1.4 + i), 15, ACC, 0.55 * a)
-        c.drawCircle(1000, 430 + 4 * math.sin(t * 2), 12, P(FG, 0.22 * a, stroke=3))
+        c.drawCircle(W - 80, 430 * KY + 4 * math.sin(t * 2), 12, P(FG, 0.22 * a, stroke=3))
     else:                                    # gradient: a few faint glints
-        for i, (x, y, r) in enumerate([(130, 460, 16), (960, 820, 20), (900, 1210, 12)]):
+        for i, ((x, y), r) in enumerate(zip(_xy([(130, 460), (960, 820), (900, 1210)]), (16, 20, 12))):
             star4(c, x, y + 5 * math.sin(t * 1.4 + i), r * (0.7 + 0.3 * math.sin(t * 2.6 + i)), WHITE, 0.85 * a)
 
 def paper_bg(c, t, base=BG):
@@ -614,8 +668,8 @@ def paper_bg(c, t, base=BG):
     bgs = STYLE["background"]
     c.drawColor(hx(base))
     if bgs == "blobs":
-        blob(c, -40, 300, 300, PEACH, 0.45, t, 1); blob(c, 1120, 1500, 340, SUN, 0.22, t, 2)
-        blob(c, 1100, 250, 180, SAGE, 0.25, t, 3); blob(c, -60, 1650, 220, ROSE, 0.2, t, 4)
+        blob(c, -40, 300 * KY, 300, PEACH, 0.45, t, 1); blob(c, 1120 * KX, 1500 * KY, 340, SUN, 0.22, t, 2)
+        blob(c, 1100 * KX, 250 * KY, 180, SAGE, 0.25, t, 3); blob(c, -60, 1650 * KY, 220, ROSE, 0.2, t, 4)
     elif bgs == "grid":
         line = P(FG, 0.07, stroke=2, raw=True)
         for x in range(30, W, 60): c.drawLine(x, 0, x, H, line)
@@ -628,23 +682,24 @@ def paper_bg(c, t, base=BG):
                   0.9 if col == "sage" else 0.75, n=8 if ln > 300 else 5)
     elif bgs == "tech":                      # cool dot grid, two slow glows, thin circuit traces with a running light
         c.drawPaint(P(base, shader=lin(0, 0, 0, H, [mix(base, WHITE, 0.6), base])))
-        for x, y, r, col, a in ((900 + 40 * math.sin(t * 0.35), 420, 560, ACC, 0.13), (160, 1500 + 40 * math.cos(t * 0.3), 600, SUN, 0.20)):
+        for x, y, r, col, a in ((900 * KX + 40 * math.sin(t * 0.35), 420 * KY, 560, ACC, 0.13), (160 * KX, 1500 * KY + 40 * math.cos(t * 0.3), 600, SUN, 0.20)):
             c.drawCircle(x, y, r, P(col, shader=skia.GradientShader.MakeRadial(skia.Point(x, y), r, [hx(col, a), hx(col, 0)])))
         dot = P(FG, 0.10)
         for yy in range(42, H, 54):
             for xx in range(27, W, 54): c.drawCircle(xx, yy, 2.2, dot)
         trace = P(ACC, 0.22, stroke=3, raw=True)
-        for i, (x0, y0, x1, x2, yb) in enumerate(((W, 560, 930, 860, 630), (0, 1380, 140, 210, 1310))):
+        dx = W - 1080                        # the right-hand trace keeps its length, hugging the right edge
+        for i, (x0, y0, x1, x2, yb) in enumerate(((W, 560 * KY, 930 + dx, 860 + dx, 630 * KY), (0, 1380 * KY, 140, 210, 1310 * KY))):
             c.drawLine(x0, y0, x1, y0, trace); c.drawLine(x1, y0, x2, yb, trace)
             c.drawCircle(x2, yb, 9, P(ACC, 0.30, stroke=3, raw=True))
             run = (t * 0.35 + i * 0.5) % 1
             c.drawCircle(lerp(x0, x1, run), y0, 6, P(ACC, 0.55 * math.sin(run * math.pi)))
     elif bgs == "film":                      # dark warm page, a drifting light leak, vignette, grain, letterbox bars
         if base != BG: c.drawColor(hx(mix(base, BG, 0.8)))   # a contrasting scene stays dark, just tinted
-        x, y, r = 760 + 120 * math.sin(t * 0.18), 520 + 60 * math.cos(t * 0.23), 820
+        x, y, r = 760 * KX + 120 * math.sin(t * 0.18), 520 * KY + 60 * math.cos(t * 0.23), 820
         c.drawCircle(x, y, r, P(ACC, shader=skia.GradientShader.MakeRadial(skia.Point(x, y), r, [hx(ACC, 0.16), hx(ACC, 0)])))
         c.drawRect(skia.Rect.MakeWH(W, H), skia.Paint(Shader=skia.GradientShader.MakeRadial(
-            skia.Point(W / 2, H / 2), 1200, [hx("#000000", 0), hx("#000000", 0), hx("#000000", 0.6)], [0, 0.5, 1])))
+            skia.Point(W / 2, H / 2), 1200 if PORTRAIT else 1150, [hx("#000000", 0), hx("#000000", 0), hx("#000000", 0.6)], [0, 0.5, 1])))
         rnd = random.Random(int(t * 24))
         c.drawPoints(skia.Canvas.kPoints_PointMode, [skia.Point(rnd.random() * W, rnd.random() * H) for _ in range(420)],
                      P(FG, 0.05, stroke=2.4, raw=True))
@@ -659,23 +714,26 @@ def paper_bg(c, t, base=BG):
     elif bgs == "gradient":
         top, bot =(mix(base, WHITE, 0.08), mix(base, ACC, 0.12)) if DARK else (mix(base, WHITE, 0.5), mix(base, PEACH, 0.4))
         c.drawPaint(P(base, shader=lin(0, 0, 0, H, [top, bot])))
-        for x, y, r, col, a in ((860 + 30 * math.sin(t * 0.4), 520, 520, SUN, 0.30), (180, 1450 + 30 * math.cos(t * 0.35), 560, SKY, 0.26)):
+        for x, y, r, col, a in ((860 * KX + 30 * math.sin(t * 0.4), 520 * KY, 520, SUN, 0.30), (180 * KX, 1450 * KY + 30 * math.cos(t * 0.35), 560, SKY, 0.26)):
             c.drawCircle(x, y, r, P(col, shader=skia.GradientShader.MakeRadial(skia.Point(x, y), r, [hx(col, a), hx(col, 0)])))
 
 # memo background: fixed paper grain, and (centre x, y, w, h, angle, colour key, tape side -1/0/1) notes peeking in at the corners
 _rg = random.Random(7)
 PAPER_GRAIN = [skia.Point(_rg.random() * W, _rg.random() * H) for _ in range(700)]
-CORNER_NOTES = [(1020, 290, 260, 240, 6, "sage", -1)]   # just one, so the background stays quiet
+CORNER_NOTES = [(1020 + W - 1080, 290 * KY, 260, 240, 6, "sage", -1)]   # just one, so the background stays quiet
+
+LETTERBOX = 200 if PORTRAIT else 64          # bar height: IG's own buttons cover 200 px anyway; thin on 16:9
 
 def letterbox(c):
     """the cinema look's black bars, top and bottom (inside the area IG's own buttons cover anyway)"""
     bars = P("#000000", 0.92)
-    c.drawRect(skia.Rect.MakeXYWH(0, 0, W, 200), bars); c.drawRect(skia.Rect.MakeXYWH(0, H - 200, W, 200), bars)
+    with screen_space(c):
+        c.drawRect(skia.Rect.MakeXYWH(0, 0, W, LETTERBOX), bars); c.drawRect(skia.Rect.MakeXYWH(0, H - LETTERBOX, W, LETTERBOX), bars)
 
 def cool_bg(c, t):
     """hospital / low-mood variant of paper_bg — same blobs, cooler colours"""
     c.drawPaint(P(BG, shader=lin(0, 0, 0, H, [COOL, "#F4F2EF"])))
-    blob(c, -40, 320, 280, MINT, 0.6, t, 1); blob(c, 1120, 1500, 320, "#DCE3EA", 0.7, t, 2)
+    blob(c, -40, 320 * KY, 280, MINT, 0.6, t, 1); blob(c, 1120 * KX, 1500 * KY, 320, "#DCE3EA", 0.7, t, 2)
     deco(c, t, 0.45)
 
 def gradient_bg(c, top, bottom):
@@ -781,11 +839,23 @@ class Timeline:
         if end_card is None: end_card = 3.6 if LAYOUT["end_card"] else 0.0
         if end_hold is None: end_hold = 0.4 if end_card else 0.9
         s.KEEPS, s.SEG_T0, s.LEAD = keeps, seg_t0, lead
+        # lookup tables (a long video has hundreds of KEEPS and every frame asks): output second where each range
+        # starts / ends, summed in the same order as the plain loops, so the answers are bit-for-bit the same
+        s._starts, s._ends, acc = [], [], lead
+        for a, b in keeps:
+            s._starts.append(acc); acc += b - a; s._ends.append(acc)
+        s._src_ends = [b for _, b in keeps]
+        s._sorted = all(keeps[i][1] <= keeps[i + 1][0] for i in range(len(keeps) - 1))
         s.SPEECH_END = s.o(keeps[-1][1])
         s.END_START = s.SPEECH_END + end_hold
         s.TOTAL = s.END_START + end_card
     def o(s, src):
-        acc = s.LEAD
+        if s._sorted:                        # first range that ends at or after src
+            i = bisect.bisect_left(s._src_ends, src)
+            if i == len(s.KEEPS): return s._ends[-1]
+            a = s.KEEPS[i][0]
+            return s._starts[i] if src < a else s._starts[i] + (src - a)
+        acc = s.LEAD                         # ranges out of order (a reordered edit): walk them
         for a, b in s.KEEPS:
             if src < a: return acc
             if src <= b: return acc + (src - a)
@@ -793,18 +863,12 @@ class Timeline:
         return acc
     def src(s, out):
         """inverse of o(): source second shown at output second `out` (holds the first / last frame outside speech)"""
-        acc = s.LEAD
-        for a, b in s.KEEPS:
-            if out < acc + (b - a): return a + max(0.0, out - acc)
-            acc += b - a
-        return s.KEEPS[-1][1]
+        i = bisect.bisect_right(s._ends, out)
+        if i == len(s.KEEPS): return s.KEEPS[-1][1]
+        return s.KEEPS[i][0] + max(0.0, out - s._starts[i])
     def keep_index(s, out):
         """which KEEPS range is playing at output second `out` (changes at every jump cut)"""
-        acc = s.LEAD
-        for i, (a, b) in enumerate(s.KEEPS):
-            acc += b - a
-            if out < acc: return i
-        return len(s.KEEPS) - 1
+        return min(bisect.bisect_right(s._ends, out), len(s.KEEPS) - 1)
 
 # ---------------- text cards (no recording) ----------------
 CARD_CPS = {"fast": 6.5, "medium": 5.5, "slow": 4.5}     # Chinese characters read per second, by the 剪法 pace (LAYOUT["pace"])
@@ -840,20 +904,27 @@ def silent_audio(tl, out_wav, sr=48000):
     print(f"silent audio {tl.TOTAL:.2f}s -> {out_wav}")
 
 def build_audio(tl, seg_wav, out_wav, tail_fade=0.08, target_db=-17):
-    a, sr = sf.read(seg_wav)
+    # 16:9 long videos: float32 halves the memory of a 20-minute recording (9:16 keeps float64, as it always did)
+    dt = "float64" if PORTRAIT else "float32"
+    a, sr = sf.read(seg_wav, dtype=dt)
     if a.ndim == 1: a = np.stack([a, a], 1)
     rms = lambda x: 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)
+    loud = 0
     for s0, s1 in tl.KEEPS:
         for t in (s0, s1):
             i = int((t - tl.SEG_T0) * sr); v = rms(a[max(0, i - 480): i + 480])
-            print(f"cut {t:8.2f}: {v:6.1f} dB {'OK' if v < -32 else '<-- LOUD: move into a silence'}")
-    XF = int(0.012 * sr); out = np.zeros((int(tl.LEAD * sr), 2))
+            if PORTRAIT or v >= -32:         # a long video has hundreds of cuts: list only the loud ones
+                print(f"cut {t:8.2f}: {v:6.1f} dB {'OK' if v < -32 else '<-- LOUD: move into a silence'}")
+            loud += v >= -32
+    if not PORTRAIT: print(f"{2 * len(tl.KEEPS)} cut points, {loud} loud")
+    XF = int(0.012 * sr); pieces = [np.zeros((int(tl.LEAD * sr), 2), dt)]
     for s0, s1 in tl.KEEPS:
         piece = a[int((s0 - tl.SEG_T0) * sr): int((s1 - tl.SEG_T0) * sr)].copy()
-        ramp = np.linspace(0, 1, XF)[:, None]; piece[:XF] *= ramp; piece[-XF:] *= ramp[::-1]
-        out = np.concatenate([out, piece])
-    f = int(tail_fade * sr); out[-f:] *= np.linspace(1, 0, f)[:, None]
-    n = int(tl.TOTAL * sr); out = np.concatenate([out, np.zeros((max(0, n - len(out)) + sr // 10, 2))])[:n]
+        ramp = np.linspace(0, 1, XF, dtype=dt)[:, None]; piece[:XF] *= ramp; piece[-XF:] *= ramp[::-1]
+        pieces.append(piece)
+    out = np.concatenate(pieces)             # once at the end: joining inside the loop is slow with many cuts
+    f = int(tail_fade * sr); out[-f:] *= np.linspace(1, 0, f, dtype=dt)[:, None]
+    n = int(tl.TOTAL * sr); out = np.concatenate([out, np.zeros((max(0, n - len(out)) + sr // 10, 2), dt)])[:n]
     out *= 10 ** ((target_db - rms(out[out.any(axis=1)])) / 20)
     out = np.tanh(out / 0.89) * 0.89
     sf.write(out_wav, out.astype(np.float32), sr)
@@ -920,7 +991,41 @@ def draw_subtitle(c, t, s, t0, who="r"):
             elif st == "sticky": rich_line(c, l, 0, y0 + i * lh, sz, acc=RED if big else ACC, hi=False, bold=1.8)
             else: rich_line(c, l, 0, y0 + i * lh, sz, acc=RED if big else ACC)
 
+def draw_subtitle_lower(c, t, s, t0, who="r"):
+    """16:9 lower-third subtitle: one (at most two) lines on a quiet bar near the bottom, so a long video is easy on
+    the eyes. Same markup as draw_subtitle: '|' line break, 【】 keywords, leading '!' = punch line (a little bigger,
+    accent colour, no tilt). Light bar + ink text for the box / frame / pill / glass / sticky looks, dark bar + white
+    text for dark / outline / film. who: as in draw_subtitle (a chip on the left names the second speaker)."""
+    big = s.startswith("!"); s = s.lstrip("!")
+    lines = s.split("|")
+    sz = round(SUB_SZ * 1.2) if big else SUB_SZ; lh = round(SUB_LH * 1.2) if big else SUB_LH
+    f = font(sz)
+    wmax = max(f.measureText(_plain(l)) for l in lines)
+    bw, bh = wmax + 64, lh * len(lines) + 22
+    chip = None if who == "r" else (BRAND["speaker_label"] if who == "h" else who)
+    dark = STYLE["subtitle"] in ("dark", "outline", "film")
+    k = eo(prog(t, t0, 0.18))
+    cy = SUB_Y - (len(lines) - 1) * lh / 2            # grow upwards, keep the bottom edge where it is
+    with Xf(c, W / 2, cy + (1 - k) * 10, 1, 0, clamp(prog(t, t0, 0.12) * 1.2)):
+        rrect(c, -bw / 2, -bh / 2, bw, bh, min(22, bh / 2), P(INK if dark else WHITE, 0.72 if dark else 0.9))
+        if big: rrect(c, -bw / 2, bh / 2 - 6, bw, 6, 3, P(ACC))
+        if chip:
+            cw = font(28).measureText(chip) + 30
+            with Xf(c, -bw / 2 - cw - 12, 0):
+                rrect(c, 0, -22, cw, 44, 22, P(SAGE)); text(c, chip, cw / 2, 10, 28, INK)
+        y0 = -bh / 2 + 11 + lh * 0.72
+        for i, l in enumerate(lines):
+            if dark: rich_line(c, l, 0, y0 + i * lh, sz, base=WHITE, acc=SUN, hi=False, bold=1.2)
+            else: rich_line(c, l, 0, y0 + i * lh, sz, acc=RED if big else ACC, hi=False, bold=1.4, under=True)
+
 def top_tag(c, t, label):
+    if not PORTRAIT:                         # 16:9: a small label in the top-right corner, out of the speaker's way
+        sz = fit(label, 26, 420); w = font(sz).measureText(label)
+        with Xf(c, W - 48 - w / 2 - 22, 58 if STYLE["background"] != "film" else LETTERBOX + 40):
+            rrect(c, -w / 2 - 22, -24, w + 44, 44, 22, P(WHITE, 0.82))
+            c.drawCircle(-w / 2 - 6, -2, 5, P(ACC, 0.6 + 0.4 * math.sin(t * 5)))
+            text(c, label, 6, 7, sz, INK)
+        return
     if STYLE["background"] == "film":        # letter-spaced label between two thin rules, no pill
         with Xf(c, W / 2, 318):
             w = text_spaced(c, label, 0, 10, fit(label, 32, 640), FG, a=0.8, sp=0.22, maxw=640)
@@ -952,7 +1057,7 @@ def title_card(c, t, lt, rows, punch, punch_bg=SUN, y=None, bg=None, photo=None,
         bg(c); c.drawRect(skia.Rect.MakeXYWH(0, 0, W, H), P(BG, 0.35))
     else:
         paper_bg(c, t); deco(c, t)
-    if y is None: y = 790 if LAYOUT["subtitle_pos"] == "low" else 640
+    if y is None: y = (790 if LAYOUT["subtitle_pos"] == "low" else 640) if PORTRAIT else H / 2 - 10
     k = eback(prog(lt, 0.0, 0.45), 1.4)
     style = STYLE["title"]
     if style != "note": return _title_styled(c, t, lt, rows, punch, punch_bg, y, k, style)
@@ -1136,6 +1241,11 @@ def end_card(c, t, lt, show=None, guest=None, cta=None, sub=None, ep=None, icon=
     badge = e["badge"] if badge is None else badge; draw_icon = END_ICONS.get(icon or e["icon"], mic)
     paper_bg(c, t); deco(c, t)
     line = f"{ep}｜{guest}" if ep and guest else (ep or (f"{e['guest_prefix']}｜{guest}" if guest else None))
+    # 16:9: the card is laid out for 9:16 (y 470..1640), shown scaled in the middle of the landscape screen
+    with stage(c, 1050, 0.86):
+        _end_card(c, t, lt, show, line, ep, cta, sub, badge, draw_icon)
+
+def _end_card(c, t, lt, show, line, ep, cta, sub, badge, draw_icon):
     if STYLE["end"] != "classic": return _end_styled(c, t, lt, show, line, bool(ep), cta, sub, badge, draw_icon, STYLE["end"])
     k = eback(prog(lt, 0, 0.5), 1.6)
     if draw_icon:
@@ -1192,8 +1302,9 @@ def _end_styled(c, t, lt, show, line, is_ep, cta, sub, badge, draw_icon, style):
             with Xf(c, 540, 1530, 1, 0, eo(prog(lt, 0.9, 0.4))): text(c, sub, 0, 0, fit(sub, 42, 900), FG, a=0.7)
     elif style == "deep":                    # full deep-colour page, faint ferns, icon in a white disc, white pill button
         c.drawColor(hx(DEEP))
-        for i, (x, y, ang, ln, _) in enumerate(LEAVES[:4]):
-            sprig(c, x, y, ang + 2.5 * math.sin(t * 0.8 + i * 1.7), ln, mix(DEEP, WHITE, 0.3), 0.35, n=8)
+        with screen_space(c):                # the ferns hug the real screen's corners
+            for i, (x, y, ang, ln, _) in enumerate(LEAVES[:4]):
+                sprig(c, x, y, ang + 2.5 * math.sin(t * 0.8 + i * 1.7), ln, mix(DEEP, WHITE, 0.3), 0.35, n=8)
         for i in range(2):
             ph = (lt * 0.5 + i / 2) % 1; c.drawCircle(540, 720, 215 + ph * 120, P(WHITE, (1 - ph) * 0.25, stroke=3, raw=True))
         with Xf(c, 540, 720, lerp(0.6, 1, k), 0, clamp(k * 1.5)):
@@ -1235,8 +1346,9 @@ def _end_styled(c, t, lt, show, line, is_ep, cta, sub, badge, draw_icon, style):
             with Xf(c, 540, 1505, 1, 0, eo(prog(lt, 0.9, 0.4))): text(c, sub, 0, 0, fit(sub, 42, 900), FG, a=0.7)
     elif style == "credits":                 # film credits: dark page, brass rules, letter-spaced name, outlined button
         c.drawColor(hx(DEEP))
-        c.drawRect(skia.Rect.MakeWH(W, H), skia.Paint(Shader=skia.GradientShader.MakeRadial(
-            skia.Point(W / 2, 900), 900, [hx(SUN, 0.10), hx(SUN, 0)])))
+        with screen_space(c):
+            c.drawRect(skia.Rect.MakeWH(W, H), skia.Paint(Shader=skia.GradientShader.MakeRadial(
+                skia.Point(W / 2, 900 if PORTRAIT else H / 2), 900, [hx(SUN, 0.10), hx(SUN, 0)])))
         light = "#F1E7D6" if _lum(DEEP) < 0.45 else INK
         letterbox(c)
         ka = eo(prog(lt, 0.0, 0.8))
@@ -1293,6 +1405,112 @@ def _end_styled(c, t, lt, show, line, is_ep, cta, sub, badge, draw_icon, style):
         if sub:
             with Xf(c, 540, 1475, 1, 0, eo(prog(lt, 0.9, 0.4))): text(c, sub, 0, 0, fit(sub, 42, 900), FG, a=0.75)
 
+# ---------------- long-form pieces (YouTube 16:9; they also work on 9:16) ----------------
+_PUNCT = "，。、？！；：,.?!;:…"
+
+def auto_subs(words_json, keeps, fix=None, gap=0.35, max_chars=None, who="r"):
+    """First subtitles for a long video, straight from words.py's words.json: only words inside KEEPS, a new line at
+    every pause over `gap` s, at punctuation, at every cut that removed something, and before a line passes max_chars
+    (default SUB_MAX). fix: {"聽錯的字": "正確的字", ...} applied to every line (Whisper's mistakes, names).
+    Returns [(text, SOURCE second, who)] for Reel(...). Read the result (python clip.py subs prints it) and correct
+    it like any subtitle: keywords in 【】 and punch lines ('!') are added by hand where they matter."""
+    words = json.load(open(words_json, encoding="utf-8"))
+    max_chars = max_chars or SUB_MAX
+    def keep_of(w):
+        for i, (a, b) in enumerate(keeps):
+            if w["t0"] >= a - 0.05 and w["t1"] <= b + 0.05: return i
+        return None
+    out, cur, t0, last_end, last_k = [], "", None, None, None
+    def flush():
+        nonlocal cur, t0
+        txt = cur.strip(_PUNCT + " ")
+        for a, b in (fix or {}).items(): txt = txt.replace(a, b)
+        if txt: out.append((txt, t0, who))
+        cur, t0 = "", None
+    for w in words:
+        k = keep_of(w)
+        if k is None: continue
+        piece = w["w"].strip()
+        if not piece: continue
+        cut = last_k is not None and k != last_k and keeps[k][0] - keeps[last_k][1] > 0.5
+        pause = last_end is not None and w["t0"] - last_end > gap
+        if cur and (cut or pause or len(_plain(cur + piece).strip(_PUNCT)) > max_chars): flush()
+        if t0 is None: t0 = round(w["t0"], 2)
+        cur += piece; last_end, last_k = w["t1"], k
+        if piece[-1] in _PUNCT: flush()
+    flush()
+    return out
+def chapter_card(c, t, lt, title, num=None, bg=None, corner=False, hold=4.5):
+    """A chapter opener. title: the chapter's name (≤ 16 characters reads best); num: 1, 2, 3 … shown as 「第 N 章」
+    (a string is shown as it is, e.g. "Part 2"; None = no label).
+    corner=False: a full card (about 2–3 s as its own scene) over the paper background, or over bg(c) — e.g.
+      lambda c: R.face(c, t) — with a light wash so the speaker stays visible behind it.
+    corner=True: a small label in the lower-left corner, drawn ON TOP of the scene (call it after R.face(...)),
+      shown for `hold` seconds from lt = 0 — the chapter changes without stopping the talk."""
+    label = (f"第 {num} 章" if isinstance(num, int) else str(num)) if num is not None else None
+    if corner:
+        a = clamp(prog(lt, 0, 0.35) * 1.2) * (1 - prog(lt, hold - 0.4, 0.4))
+        if a <= 0: return
+        s = f"{label}｜{title}" if label else title
+        sz = fit(s, 34 if not PORTRAIT else 40, W * 0.5); w = font(sz).measureText(s)
+        x0, y0 = (56, H - 200) if not PORTRAIT else (70, SAFE_TOP + 120)
+        with Xf(c, x0 + (1 - eo(prog(lt, 0, 0.35))) * -30, y0, 1, 0, a):
+            rrect(c, 0, -sz * 0.95, w + 56, sz * 1.6, 12, P(WHITE, 0.9))
+            c.drawRect(skia.Rect.MakeXYWH(0, -sz * 0.95, 8, sz * 1.6), P(ACC))
+            text(c, s, 32, sz * 0.12, sz, INK, align="l", bold=1)
+        return
+    if bg: bg(c); c.drawRect(skia.Rect.MakeXYWH(0, 0, W, H), P(BG, 0.72))
+    else: paper_bg(c, t); deco(c, t)
+    k = eback(prog(lt, 0.0, 0.45), 1.4); ka = clamp(prog(lt, 0, 0.3) * 1.5)
+    big = 104 if not PORTRAIT else 96
+    with Xf(c, W / 2, H / 2 - (0 if not PORTRAIT else 120), lerp(0.9, 1, k), 0, ka):
+        if label:
+            kk = eo(prog(lt, 0.0, 0.4))
+            lw = text_spaced(c, label, 0, -big * 0.95, fit(label, 40, 600), ACC, sp=0.2, bold=1)
+            rw = 70 * kk
+            for d in (-1, 1): c.drawLine(d * (lw / 2 + 24), -big * 0.95 - 12, d * (lw / 2 + 24 + rw), -big * 0.95 - 12, P(ACC, 0.7, stroke=3, raw=True))
+        sz = fit(_plain(title), big, W * 0.82)
+        rich_line(c, title, 0, sz * 0.36, sz, base=FG, acc=ACC, hi=False, bold=2.5)
+        uw = font(sz).measureText(_plain(title)) * eo(prog(lt, 0.35, 0.45))
+        rrect(c, -uw / 2, sz * 0.36 + 34, uw, 10, 5, P(SUN))
+
+def podcast_bg(c, t, chapter=None, R=None, name=None):
+    """Base picture for an audio-only recording (podcast) on a long video: the channel's background, a round badge
+    (the channel logo, or a microphone) that breathes with the voice, the current chapter title, and a row of level
+    bars. R: the Reel (for R.level(t) and, when chapter is None, R.chapter_at(t)); name: line under the badge
+    (default: the channel name). Put illustrations / cards on top of it as usual."""
+    paper_bg(c, t); deco(c, t, 0.7)
+    lv = R.level(t) if R else 0.0
+    if chapter is None and R: chapter = R.chapter_at(t)
+    name = name or BRAND["name"]
+    cx, cy, rr = (W * 0.27, H * 0.44, 190) if not PORTRAIT else (W / 2, 720, 210)
+    for i in range(2):
+        ph = (t * 0.45 + i / 2) % 1
+        c.drawCircle(cx, cy, rr + 20 + ph * 90 + lv * 30, P(ACC, (1 - ph) * 0.35, stroke=4, raw=True))
+    with Xf(c, cx, cy, 1 + 0.035 * lv):
+        shadow(c, -rr, -rr, 2 * rr, 2 * rr, rr, 0.16)
+        c.drawCircle(0, 0, rr, P(WHITE)); c.drawCircle(0, 0, rr, P(INK, stroke=6))
+        if os.path.exists(LOGO_PATH): brand_logo(c, rr * 1.4)
+        else:
+            with Xf(c, 0, -10, 0.62): mic(c)
+    text(c, name, cx, cy + rr + 74, fit(name, 44, 520), FG, bold=1.5)
+    tx, tw = (W * 0.52, W * 0.42) if not PORTRAIT else (W / 2, W * 0.84)
+    ty = H * 0.40 if not PORTRAIT else 1120
+    if chapter:
+        sz = fit(_plain(chapter), 72, tw)
+        if not PORTRAIT:
+            text(c, "正在聊", tx, ty - sz - 30, 32, ACC, align="l", bold=1)
+            rich_line(c, chapter, tx + font(sz).measureText(_plain(chapter)) / 2, ty, sz, base=FG, hi=False, bold=2)
+        else:
+            rich_line(c, chapter, tx, ty, sz, base=FG, hi=False, bold=2)
+    n, bw_, gap = 32, 14, 10
+    x0 = tx if not PORTRAIT else W / 2 - n * (bw_ + gap) / 2
+    by = ty + 110
+    for i in range(n):
+        v = R.level(t - (n - 1 - i) * 0.05) if R else 0.0
+        h = 8 + 120 * v * (0.75 + 0.25 * math.sin(i * 1.7))
+        rrect(c, x0 + i * (bw_ + gap), by - h / 2, bw_, h, bw_ / 2, P(ACC if i % 3 else SUN, 0.85))
+
 # ---------------- the reel ----------------
 class Reel:
     """scenes: [(name, out_start_sec, fn(c, t, lt, dur))], first must start at 0 (the title card, or the opening
@@ -1305,25 +1523,61 @@ class Reel:
             keep it inside 250..1670 px and readable).
     tag=False hides the top label (as does brand.json layout.top_tag false).
     source_video: the speaker's own recording (same file words.py read, so its clock = SOURCE seconds) for R.face().
-    rotate: force the source footage rotation if the file's tag is wrong (see VideoSource)."""
+    rotate: force the source footage rotation if the file's tag is wrong (see VideoSource).
+    chapters: [(title, SOURCE second), ...] for a long video: `python clip.py srt` writes their OUTPUT times to
+            <out>_章節.txt (the YouTube description format), and R.chapter_at(t) / podcast_bg() show the current one."""
     TR = {"bouncy": 0.32, "snappy": 0.24, "gentle": 0.45}[STYLE["motion"]]
 
     def __init__(s, clipdir, out_mp4, timeline, subs, scenes, trans, tag=None, hide_tag=("title", "end"),
-                 source_video=None, rotate=None, subtitle=None):
+                 source_video=None, rotate=None, subtitle=None, chapters=None):
         s.dir, s.out, s.tl, s.trans, s.hide_tag = clipdir, out_mp4, timeline, trans, hide_tag
         s.show_tag = tag is not False and LAYOUT["top_tag"]
         s.tag = (tag if isinstance(tag, str) else None) or BRAND["tag"] or BRAND["name"]
-        s.draw_sub = subtitle or draw_subtitle
+        s.draw_sub = subtitle or (draw_subtitle if PORTRAIT else draw_subtitle_lower)
         s.src_video, s.rotate = source_video, rotate
         s.scenes = scenes
         s.start = {n: st for n, st, _ in scenes}
         s.subs = [(txt, timeline.o(src), who) for txt, src, who in subs]
+        s.subs_src = list(subs)
         for txt, _, _ in subs:
             for line in txt.lstrip("!").split("|"):
                 n = len(line.replace("【", "").replace("】", ""))
                 assert n <= SUB_MAX, f"subtitle line over {SUB_MAX} chars ({n}): {line}"
         assert scenes[0][1] == 0.0
-        s.reported = s.check_glyphs(subs)
+        # per-frame lookups by bisection when the lists are in time order (they always are in practice)
+        s._scene_t = [st for _, st, _ in scenes]
+        s._scene_sorted = s._scene_t == sorted(s._scene_t)
+        s._sub_t = [t0 - 0.03 for _, t0, _ in s.subs]
+        s._sub_sorted = s._sub_t == sorted(s._sub_t)
+        s.chapters = sorted((timeline.o(src), title) for title, src in (chapters or []))
+        s._level = None
+        s.reported = s.check_glyphs(subs + [(title, src, "r") for title, src in (chapters or [])])
+
+    def chapter_label(s, c, t, hold=4.5):
+        """the small corner label of the chapter that started in the last `hold` seconds (draw it last in a scene)"""
+        i = bisect.bisect_right([o for o, _ in s.chapters], t + 1e-6) - 1
+        if i < 0: return
+        o, title = s.chapters[i]
+        if t - o < hold: chapter_card(c, t, t - o, title, num=i + 1, corner=True, hold=hold)
+
+    def chapter_at(s, t):
+        """title of the chapter playing at output second t (None before the first one)"""
+        i = bisect.bisect_right([o for o, _ in s.chapters], t + 1e-6)
+        return s.chapters[i - 1][1] if i else None
+
+    def level(s, t):
+        """voice level 0..1 at output second t, from clip_audio.wav (made by `python clip.py audio`; 0 without it)"""
+        if s._level is None:
+            p = os.path.join(s.dir, "clip_audio.wav"); lv = []
+            if os.path.exists(p):
+                sr = sf.info(p).samplerate
+                for b in sf.blocks(p, blocksize=sr // FPS, dtype="float32", always_2d=True):
+                    lv.append(float(np.sqrt(np.mean(b ** 2))))
+            lv = np.array(lv or [0.0], np.float32)
+            ref = float(np.percentile(lv, 95)) or 1.0
+            s._level = np.clip(lv / ref, 0, 1)
+        i = int(t * FPS)
+        return float(s._level[i]) if 0 <= i < len(s._level) else 0.0
 
     def check_glyphs(s, subs):
         """Warn before anything is rendered about characters the brand font lacks: in the subtitles, the brand
@@ -1375,7 +1629,8 @@ class Reel:
         fn(c, t, t - st, e - st)
 
     def frame(s, c, t):
-        i = max(j for j, (_, st, _) in enumerate(s.scenes) if t >= st)
+        if s._scene_sorted: i = bisect.bisect_right(s._scene_t, t) - 1
+        else: i = max(j for j, (_, st, _) in enumerate(s.scenes) if t >= st)
         n, st, _ = s.scenes[i]
         lt = t - st; kind = s.trans.get(n, "cut")
         if i > 0 and lt < s.TR and kind != "cut":
@@ -1401,15 +1656,20 @@ class Reel:
                     c.translate(-W / 2, -H / 2); s._draw(c, i, t)
             else:
                 s._draw(c, i - 1, t)
-                c.save(); pth = skia.Path(); pth.addCircle(W / 2, 900, 1300 * k); c.clipPath(pth, skia.ClipOp.kIntersect, True)
+                cy, rmax = (900, 1300) if PORTRAIT else (H / 2, 1120)
+                c.save(); pth = skia.Path(); pth.addCircle(W / 2, cy, rmax * k); c.clipPath(pth, skia.ClipOp.kIntersect, True)
                 s._draw(c, i, t); c.restore()
         else:
             s._draw(c, i, t)
         if s.show_tag and n not in s.hide_tag: top_tag(c, t, s.tag)
         if t < s.tl.END_START:
             cur = None
-            for txt, t0, who in s.subs:
-                if t >= t0 - 0.03: cur = (txt, t0, who)
+            if s._sub_sorted:
+                j = bisect.bisect_right(s._sub_t, t)
+                if j: cur = s.subs[j - 1]
+            else:
+                for txt, t0, who in s.subs:
+                    if t >= t0 - 0.03: cur = (txt, t0, who)
             if cur: s.draw_sub(c, t, cur[0], cur[1], cur[2])
 
     def snapshot(s, t, path):
@@ -1426,10 +1686,12 @@ class Reel:
             e = s.scenes[i + 1][1] if i + 1 < len(s.scenes) else s.tl.TOTAL
             t = st + (e - st) * at; p = os.path.join(s.dir, f"sheetframe_{i:02d}_{n}.png")
             s.snapshot(t, p); paths.append(p); print(f"{n:12s} start {st:6.2f}s  dur {e - st:5.2f}s  frame@{t:.2f}")
-        ims = [Image.open(p).resize((300, 533)) for p in paths]
+        tw, th = (300, 533) if PORTRAIT else (480, 270)
+        if not PORTRAIT: per_row = 4
+        ims = [Image.open(p).resize((tw, th)) for p in paths]
         for k in range(0, len(ims), per_row):
-            row = ims[k:k + per_row]; sh = Image.new("RGB", (300 * len(row), 533), "white")
-            for i, im in enumerate(row): sh.paste(im, (300 * i, 0))
+            row = ims[k:k + per_row]; sh = Image.new("RGB", (tw * len(row), th), "white")
+            for i, im in enumerate(row): sh.paste(im, (tw * i, 0))
             out = os.path.join(s.dir, f"sheet_{k // per_row}.png"); sh.save(out); print("sheet ->", out)
         s.report_missing()
 
@@ -1460,6 +1722,105 @@ class Reel:
         s.report_missing()
         s.tidy()
 
+    # ---- long videos: render in several processes, then join (python clip.py render --parts N) ----
+    def _bounds(s, n):
+        total = int(round(s.tl.TOTAL * FPS))
+        return [int(round(total * k / n)) for k in range(n + 1)]
+
+    def _render_part(s, i, n, path):
+        """frames of piece i of n -> a video-only MP4. No B-frames, so the pieces join without timestamp trouble."""
+        b = s._bounds(n); f0, f1 = b[i], b[i + 1]
+        surf = skia.Surface(W, H)
+        cont = av.open(path, "w")
+        vs = cont.add_stream("libx264", rate=FPS); vs.width, vs.height, vs.pix_fmt = W, H, "yuv420p"
+        vs.options = {"crf": "18", "preset": "medium", "profile": "high", "bf": "0"}
+        for fi in range(f0, f1):
+            with surf as c:
+                c.clear(hx(BG)); s.frame(c, fi / FPS)
+            vf = av.VideoFrame.from_ndarray(surf.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType), format="rgba")
+            vf.pts = fi - f0
+            for pk in vs.encode(vf): cont.mux(pk)
+            if (fi - f0) % 300 == 0: print(f"[part {i + 1}/{n}] frame {fi - f0}/{f1 - f0}", flush=True)
+        for pk in vs.encode(): cont.mux(pk)
+        cont.close()
+        s.report_missing()
+
+    def render_parts(s, n=None):
+        import subprocess, shutil, time
+        n = n or max(1, (os.cpu_count() or 2) // 2)
+        b = s._bounds(n)
+        n = max(1, min(n, b[-1] // (FPS * 5)))          # no piece shorter than 5 s
+        if n == 1: return s.render()
+        b = s._bounds(n)
+        if getattr(s.tl, "SILENT", False): silent_audio(s.tl, os.path.join(s.dir, "clip_audio.wav"))
+        wav = os.path.join(s.dir, "clip_audio.wav")
+        assert os.path.exists(wav), "run `python clip.py audio` first"
+        tmp = os.path.join(s.dir, "_parts"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+        script = os.path.abspath(sys.argv[0]); t_start = time.time()
+        print(f"rendering {b[-1]} frames in {n} pieces at once", flush=True)
+        procs = [subprocess.Popen([sys.executable, script, "render-part", str(i), str(n), os.path.join(tmp, f"part_{i:02d}.mp4")],
+                                  cwd=os.getcwd()) for i in range(n)]
+        codes = [p.wait() for p in procs]
+        if any(codes): sys.exit(f"a piece failed (exit codes {codes}); the pieces are in {tmp}")
+        print(f"pieces done in {(time.time() - t_start) / 60:.1f} min, joining", flush=True)
+        audio, sr = sf.read(wav, dtype="float32")
+        parts = [os.path.join(tmp, f"part_{i:02d}.mp4") for i in range(n)]
+        out = av.open(s.out, "w")
+        with av.open(parts[0]) as first:          # every stream has to exist before the first packet is written
+            vs = out.add_stream_from_template(first.streams.video[0])
+        as_ = out.add_stream("aac", rate=sr); as_.layout = "stereo"; as_.bit_rate = 192000
+        for i, p in enumerate(parts):              # copy the pieces' packets, each shifted to where its frames start
+            with av.open(p) as src:
+                ist = src.streams.video[0]; off = int(round(b[i] / FPS / ist.time_base))
+                for pk in src.demux(ist):
+                    if pk.size == 0 or pk.pts is None: continue
+                    pk.pts += off; pk.dts = (pk.dts if pk.dts is not None else pk.pts - off) + off
+                    pk.stream = vs; out.mux(pk)
+        pcm = np.ascontiguousarray(audio.T)
+        for i in range(0, pcm.shape[1], 1024):
+            af = av.AudioFrame.from_ndarray(np.ascontiguousarray(pcm[:, i:i + 1024]), format="fltp", layout="stereo")
+            af.sample_rate = sr; af.pts = i
+            for pk in as_.encode(af): out.mux(pk)
+        for pk in as_.encode(): out.mux(pk)
+        out.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+        print(f"render took {(time.time() - t_start) / 60:.1f} min")
+        s.verify()
+        s.tidy()
+
+    # ---- YouTube: subtitle file + chapter list (python clip.py srt) ----
+    def srt(s):
+        base = os.path.splitext(s.out)[0]
+        def stamp(x):
+            ms = int(round(max(0.0, x) * 1000)); h, ms = divmod(ms, 3600000); m, ms = divmod(ms, 60000); sec, ms = divmod(ms, 1000)
+            return f"{h:02d}:{m:02d}:{sec:02d},{ms:03d}"
+        subs = sorted(s.subs, key=lambda x: x[1]); rows = []
+        for j, (txt, t0, who) in enumerate(subs):
+            if t0 >= s.tl.END_START: continue
+            body = _plain(txt.lstrip("!")).replace("|", "\n")
+            nxt = subs[j + 1][1] if j + 1 < len(subs) else s.tl.END_START
+            # a line stays until the next one, but not on through a long stretch with no words (cap ~ reading time + 2 s)
+            end = min(nxt, s.tl.END_START, t0 + 2.0 + len(body) / 4.0)
+            if end - t0 < 0.3: end = t0 + 0.3
+            rows.append(f"{len(rows) + 1}\n{stamp(t0)} --> {stamp(end)}\n{body}\n")
+        open(base + ".srt", "w", encoding="utf-8").write("\n".join(rows))
+        print(f"{len(rows)} subtitles -> {base}.srt")
+        if not s.chapters:
+            print("no chapters (Reel(..., chapters=[(title, source second), ...])): no 章節.txt"); return
+        def hms(x):
+            x = int(x); h, r = divmod(x, 3600); m, sec = divmod(r, 60)
+            return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+        ch = [(o, t) for o, t in s.chapters if o < s.tl.END_START]
+        # YouTube needs the first chapter at 0:00: a first chapter in the opening seconds moves there, else 「開場」 is added
+        if ch and ch[0][0] < 15: ch[0] = (0.0, ch[0][1])
+        elif ch: ch.insert(0, (0.0, "開場"))
+        lines = [f"{hms(o)} {t}" for o, t in ch]
+        open(base + "_章節.txt", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        print("\n".join(lines)); print(f"-> {base}_章節.txt")
+        short = [t for (o, t), (o2, _) in zip(ch, ch[1:] + [(s.tl.END_START, None)]) if o2 - o < 10]
+        if len(ch) < 3: print("⚠ YouTube 至少要 3 個章節才會顯示章節列")
+        if short: print("⚠ YouTube 每個章節至少要 10 秒，這些太短：" + "、".join(short))
+
     def tidy(s):
         """after a render: drop the check images (sheet, preview, stock search previews); `sheet` / `preview` remake them.
         clip.py, the audio and the stock files the clip uses stay, so the clip can still be changed and rendered again"""
@@ -1483,6 +1844,14 @@ class Reel:
         elif cmd == "sheet": s.sheet()
         elif cmd == "preview":
             for x in sys.argv[2:]: s.snapshot(float(x), os.path.join(s.dir, f"preview_{float(x):05.2f}.png"))
+        elif cmd == "render" and "--parts" in sys.argv:
+            k = sys.argv.index("--parts")
+            s.render_parts(int(sys.argv[k + 1]) if len(sys.argv) > k + 1 and sys.argv[k + 1].isdigit() else None)
         elif cmd == "render": s.render()
+        elif cmd == "render-part": s._render_part(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
+        elif cmd == "srt": s.srt()
+        elif cmd == "subs":                  # every subtitle: source second (what SUBS uses), output time, text
+            for (txt, src, who), (_, t0, _) in zip(s.subs_src, s.subs): print(f"{src:9.2f}  @{t0:8.2f}  {who}  {txt}")
+            print(f"{len(s.subs)} subtitles")
         elif cmd == "verify": s.verify()
         else: print(__doc__)

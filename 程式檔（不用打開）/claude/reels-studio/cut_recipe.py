@@ -42,7 +42,18 @@ FORMATS = {
                      "card_title": "auto", "title_bg": "photo", "card_quote": "off", "card_list": "auto", "card_number": "off",
                      "card_chapter": "on", "mod_punch": "auto", "mod_cutout": "off", "mod_broll": "off", "mod_pip": "off",
                      "mod_trans": "auto", "mod_sfx": "auto", "rules": [["question", "titlecard"], ["list", "listcard"], ["punch", "zoom"]]}},
+    # a YouTube long video (16:9): never a folder's detected 片型, it is cut as the folder's second line ("cut_long")
+    "youtube": {"name": "YouTube 長片", "desc": "16:9 橫式長片，整支保留，只剪停頓和重講。露臉或純錄音，章節卡分段，偶爾用插圖和字卡補充，下方一行小字幕。",
+                "base": "主講人畫面或錄音底圖", "long": True,
+                "def": {"pace": "slow", "zoom_every": 8, "cards": 0, "visual": 0, "motion": 0, "breath": False, "max_cards": 6,
+                        "card_title": "on", "title_bg": "paper", "card_quote": "auto", "card_list": "auto", "card_number": "auto",
+                        "card_chapter": "on", "mod_punch": "auto", "mod_cutout": "off", "mod_broll": "auto", "mod_pip": "auto",
+                        "mod_trans": "auto", "mod_sfx": "off", "aspect": "16:9",
+                        "rules": [["metaphor", "broll"], ["list", "listcard"], ["quote", "quotecard"], ["number", "numbercard"],
+                                  ["story", "pip"]]}},
 }
+SHORT_FORMATS = [k for k, f in FORMATS.items() if not f.get("long")]   # the 片型 a Reels / Shorts folder can use
+LONG_FORMAT = "youtube"
 TRIGGERS = {"question": "問句", "story": "講自己的經驗", "quote": "引用別人的話", "turn": "情緒轉折", "metaphor": "比喻或抽象概念",
             "list": "列舉", "punch": "金句", "number": "數字", "cta": "結尾邀請"}
 ACTIONS = {"titlecard": "問句標題卡（只在開頭）", "quotecard": "引言字卡", "listcard": "清單字卡", "numbercard": "數字字卡",
@@ -53,7 +64,7 @@ KEYS = {"pace": ("one", ("fast", "medium", "slow")), "zoom_every": ("int", (0, 1
         "card_title": ("one", TRI), "title_bg": ("one", ("paper", "photo")), "card_quote": ("one", TRI),
         "card_list": ("one", TRI), "card_number": ("one", TRI), "card_chapter": ("one", TRI), "mod_punch": ("one", TRI),
         "mod_cutout": ("one", TRI), "mod_broll": ("one", TRI), "mod_pip": ("one", TRI), "mod_trans": ("one", TRI),
-        "mod_sfx": ("one", TRI), "rules": ("rules", None)}
+        "mod_sfx": ("one", TRI), "rules": ("rules", None), "aspect": ("one", ("9:16", "16:9"))}
 
 
 def clean_over(over):
@@ -71,8 +82,10 @@ def clean_over(over):
     return out
 
 
-def clean_format(f):
-    return f if f in FORMATS else None
+def clean_format(f, long=False):
+    """a known 片型 for a Reels folder (cut), or the long-video one (cut_long)"""
+    if long: return f if f in FORMATS and FORMATS[f].get("long") else None
+    return f if f in SHORT_FORMATS else None
 
 
 def load_recipes(path=None):
@@ -116,12 +129,16 @@ def brief(fmt, s, recipe_name=None, folder_keys=()):
     """the settings in plain words, one line each, for the editor agent (written into _reels_studio.json "cut")"""
     f = FORMATS[fmt if fmt in FORMATS else "talk"]
     mark = lambda k: "（這個資料夾另外改的）" if k in folder_keys else ""
+    long = s.get("aspect") == "16:9"
     lines = [f"片型：{f['name']}，{f['desc']}" + mark("format")]
     if recipe_name: lines.append(f"剪法：{recipe_name}")
+    if long: lines.append("畫面：16:9 橫式長片（1920×1080），用 TEMPLATE_youtube_clip.py；字幕在下方一行，另外輸出 .srt 和章節時間碼")
+    pace = {"fast": "快（每 8–10 秒畫面要有變化）", "medium": "中（每 10–15 秒）", "slow": "慢（每 15–20 秒，留白多）"} if long else _PACE
     lines += [
-        f"節奏：{_PACE[s['pace']]}" + mark("pace"),
+        f"節奏：{pace[s['pace']]}" + mark("pace"),
         ("推近：主講人畫面每 %d 秒推近一次（跳接放大）" % s["zoom_every"] if s["zoom_every"] else "推近：不做週期性的推近") + mark("zoom_every"),
-        f"字卡多寡：{_LEVEL['cards'][s['cards']]}；一支最多 {s['max_cards']} 張字卡" + mark("cards") + mark("max_cards"),
+        f"字卡多寡：{_LEVEL['cards'][s['cards']]}；" + (f"每 10 分鐘最多 {s['max_cards']} 張字卡" if long else f"一支最多 {s['max_cards']} 張字卡")
+        + mark("cards") + mark("max_cards"),
         f"畫面以什麼為主：{_LEVEL['visual'][s['visual']]}" + mark("visual"),
         f"動態強度：{_LEVEL['motion'][s['motion']]}" + mark("motion"),
         "金句講完停 0.5 秒再接下一句" if s["breath"] else "金句後不特別留白",
@@ -144,9 +161,15 @@ def recipe_name_for(project, brand):
     return cut.get("recipe") or (brand or {}).get("recipe") or DEFAULT
 
 
-def engine_settings(project, brand, recipes=None):
+def engine_settings(project, brand, recipes=None, long=False):
     """pace / card_title / title_bg for reels_lib: the folder's resolved cut when the panel wrote one, else the
-    channel's 剪法, else what an older brand.json layout said"""
+    channel's 剪法, else what an older brand.json layout said.
+    long=True (a 16:9 YouTube clip): the folder's "cut_long" when the panel wrote one, else the YouTube 片型's own
+    defaults with the folder's changes — the channel's Reels 剪法 is not used for the long video"""
+    if long:
+        cut = (project or {}).get("cut_long") or {}
+        if isinstance(cut.get("settings"), dict): return resolve(cut.get("format_used") or LONG_FORMAT, cut["settings"])
+        return resolve(LONG_FORMAT, None, cut.get("over"))
     cut = (project or {}).get("cut") or {}
     if isinstance(cut.get("settings"), dict):
         return resolve(cut.get("format_used"), cut["settings"])

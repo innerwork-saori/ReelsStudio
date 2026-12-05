@@ -55,5 +55,13 @@ for f in c.decode(s):
   - **Unsplash（必須標註）**：把 `credits.txt` 裡「必貼的標註」那幾行（`Photo by <攝影師> on Unsplash`）加到 `caption.txt` 最後，並在發文前檢查項目列一條「確認文案最後有 Unsplash 標註」。文案因此超過 2200 字時，改成提醒使用者放在置頂留言，並列為必做。
   - **Pexels（不強制）**：建議一行可貼在留言區的標註文字，由使用者決定要不要放。
 
+## YouTube 長片（素材資料夾有 `<檔名>_YouTube.mp4` 時，或派工寫「YouTube」）
+在 `發文包\YouTube\` 放：
+1. `video.mp4`：成品的硬連結（同上面的做法）；`subtitles.srt`：`<檔名>_YouTube.srt` 的複本。
+2. `thumbnail.jpg`：1280×720、2 MB 內（YouTube 上限）。畫面用 `_reels_studio.json` 的 `covers` 裡 `"youtube"` 的秒數；沒有就用剪輯計畫「縮圖」建議的時間點（換算成剪完的時間：在 `_reels_work\youtube\clip.py` 執行 `TL.o(原始秒數)`），再沒有就照上面 `"auto"` 的方式挑一格。在畫面上疊縮圖字（剪輯計畫「縮圖」的第一個候選，或 `_YouTube_文案.md` 裡指定的）：用頻道字型（`reels_lib` 的 `FONT`）、字高約畫面的 1/5、加粗描邊，放在左邊或右邊避開臉，**右下角 200×80 不放字**（YouTube 的影片長度會蓋在那裡）。用 Read 看過，字在縮成手機大小（約 320×180）時還讀得出來。
+3. `title.txt`、`description.txt`、`tags.txt`：從 `<檔名>_YouTube_文案.md` 各區的第一個程式碼區塊複製。
+4. `credits.txt`：`_reels_work\youtubessets\credits.txt` 存在就複製，Unsplash 的必貼標註加到 `description.txt` 最後。
+`發文清單.md` 加一節「YouTube」：影片長度、檔案大小、章節數、上傳檢查項目（上傳影片 → 貼標題與說明欄 → 上傳縮圖 → 字幕／CC 上傳 `subtitles.srt`、語言選中文（台灣）→ 確認說明欄的章節在影片進度條上出現 → 設定結束畫面（片尾至少有 5 秒的結尾卡）→ 選公開或排程），以及長片和各支 Shorts 的建議發布順序（例如先發長片，Shorts 隔天起每 2–3 天一支，Shorts 的留言置頂長片連結）。
+
 ## 回報
 列出發文包路徑、每支的封面縮圖路徑與發現的問題（例如封面在格狀預覽被裁字、文案超過 2200 字上限、hashtag 超過 30 個）。最後提醒：發文要由使用者自己操作。
