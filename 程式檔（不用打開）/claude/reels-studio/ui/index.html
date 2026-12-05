@@ -278,6 +278,8 @@
     background: var(--card); border: 1px solid var(--accent); text-decoration: none; font-weight: 700; }
   footer .links:hover { background: var(--accent); color: #fff; }
   footer .links + .links { margin-left: 8px; }
+  footer .feedback { margin: 18px 0 0; }
+  footer .feedback p { margin: 0; }
   footer .donate { border-color: var(--line); color: var(--muted); font-weight: 400; }
   footer .author .thanks { margin-top: 10px; font-size: 13px; }
   footer .share { margin: 0 auto 16px; max-width: 560px; }
@@ -854,7 +856,10 @@
     <details><summary>怎麼知道有沒有新版？</summary>
       <p>每次打開控制台都會檢查一次。有新版時，最上面會出現提示，照著下載、解壓縮、雙擊「② 雙擊安裝.bat」就好。沒有網路的話不會檢查，也不影響使用。</p></details>
     <details><summary>控制台會上傳我的東西嗎？</summary>
-      <p>不會。控制台只在你自己的電腦上執行，唯一會連網路的是檢查新版：只讀 GitHub 上最新版的版本號，不會傳送你的設定或檔案。</p></details>
+      <p>不會。控制台只在你自己的電腦上執行，唯一會連網路的是檢查新版：只讀 GitHub 上最新版的版本號，不會傳送你的設定或檔案。「回報問題或提建議」的表單是你自己填、自己按送出，只會自動帶入版本號。</p></details>
+    <details><summary>發現問題，或有想要的功能，怎麼告訴 Saori？</summary>
+      <p>填「回報問題或提建議」表單（控制台最下面也有）。可以選 Bug 回報或功能建議，也可以選要不要收到回覆；要的話再留聯絡方式。回報問題時，把「🙋 我卡住了」複製的那段一起貼上，裡面有你的版本和進度，會更快找到原因。</p>
+      <a class="btn ghost small" data-feedback href="https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform" target="_blank" rel="noopener">回報問題或提建議</a></details>
   </div>
 </section>
 
@@ -865,6 +870,10 @@
     <a class="links" href="https://lab.heysaori.com/links.html?utm_source=reelsstudio&utm_medium=panel&utm_campaign=footer&utm_content=links" target="_blank" rel="noopener">更多 Saori 的作品與聯絡方式 →</a>
     <a class="links donate" href="https://lab.heysaori.com/donate.html?utm_source=reelsstudio&utm_medium=panel&utm_campaign=footer&utm_content=donate" target="_blank" rel="noopener">☕ 請 Saori 喝杯咖啡</a>
     <p class="thanks">這個工具免費提供，覺得有幫助的話，歡迎小額支持。</p>
+  </div>
+  <div class="feedback">
+    <p>用起來出錯，或希望它多做什麼？告訴 Saori：</p>
+    <a class="links" data-feedback href="https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform" target="_blank" rel="noopener">🐞 回報問題或提建議</a>
   </div>
   <div class="share">
     <p>覺得好用、想分享給朋友嗎？把這個網址傳給他，請朋友填表單就可以索取囉：</p>
@@ -1075,6 +1084,9 @@ function renderWelcome() {
 }
 // ---------------- 我卡住了: pick what is wrong, get a full question for Claude (folder, step, style, version filled in) ----------------
 const HELP = { folder: null, reels: null, long: null, problems: 0 };
+// 回報問題或提建議 (Google 表單): the version is filled in through the form's pre-filled link
+const FEEDBACK_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform";
+const feedbackUrl = () => S && S.version ? `${FEEDBACK_FORM}?usp=pp_url&entry.1035488846=${encodeURIComponent(S.version)}` : FEEDBACK_FORM;
 const STUCK = [
   ["next", "不知道下一步要做什麼"],
   ["words", "Claude 回了一段我看不懂的話"],
@@ -1135,7 +1147,9 @@ function openStuck(kind) {
         if (pick === "other" && !more.value.trim()) { toast("寫下卡住的地方，一句話就好"); more.focus(); return; }
         copy(out.textContent); } }, "複製這段話"),
       h("button", { class: "btn ghost", type: "button", onclick: () => { showTab("faq"); stuckDlg.close(); } }, "先看常見問題"),
-      h("button", { class: "btn ghost", type: "button", onclick: () => stuckDlg.close() }, "關閉")));
+      h("button", { class: "btn ghost", type: "button", onclick: () => stuckDlg.close() }, "關閉")),
+    h("p", { class: "muted small", style: "margin:12px 0 0" }, "問過 Claude 還是解決不了，或想建議新功能？",
+      h("a", { href: feedbackUrl(), target: "_blank", rel: "noopener" }, "回報給 Saori"), "（可以把上面那段一起貼上）"));
   draw();
   stuckDlg.showModal();
 }
@@ -2738,6 +2752,7 @@ refresh().then(() => {
   if (["make", "brand", "recipe", "faq", "home", "works"].includes(hash)) tab = hash;
   if (S.route) { W.have = S.route.have || null; W.where = S.route.where || null; }
   renderWelcome();
+  document.querySelectorAll("a[data-feedback]").forEach(a => { a.href = feedbackUrl(); });
   showTab(tab);
   api("/api/latest").then(showUpdate).catch(() => {});
 }).catch(err => { $("#app").replaceChildren(h("div", { class: "note" }, "控制台載入失敗：" + err.message)); });
