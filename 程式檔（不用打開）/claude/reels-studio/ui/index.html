@@ -280,6 +280,8 @@
   footer .links + .links { margin-left: 8px; }
   footer .feedback { margin: 18px 0 0; }
   footer .feedback p { margin: 0; }
+  footer .subscribe { margin: 14px 0 18px; }
+  footer .subscribe p { margin: 0; }
   footer .donate { border-color: var(--line); color: var(--muted); font-weight: 400; }
   footer .author .thanks { margin-top: 10px; font-size: 13px; }
   footer .share { margin: 0 auto 16px; max-width: 560px; }
@@ -875,11 +877,15 @@
     <p>用起來出錯，或希望它多做什麼？告訴 Saori：</p>
     <a class="links" data-feedback href="https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform" target="_blank" rel="noopener">🐞 回報問題或提建議</a>
   </div>
+  <div class="subscribe">
+    <p>想在有新功能、新教學時收到通知？每月約 1–2 封，隨時可以取消：</p>
+    <a class="links" href="https://lab.heysaori.com/reelsstudio.html?utm_source=reelsstudio&utm_medium=panel&utm_campaign=subscribe&utm_content=footer#subscribe" target="_blank" rel="noopener">✉️ 訂閱 Reels Studio 教學信</a>
+  </div>
   <div class="share">
-    <p>覺得好用、想分享給朋友嗎？把這個網址傳給他，請朋友填表單就可以索取囉：</p>
+    <p>覺得好用、想分享給朋友嗎？把這個網址傳給他，打開就能直接下載：</p>
     <div class="saybox">https://lab.heysaori.com/reelsstudio.html <button class="btn ghost small" data-copy="https://lab.heysaori.com/reelsstudio.html?utm_source=reelsstudio&utm_medium=share">複製</button></div>
   </div>
-  <p class="verify">🔒 提醒：Reels Studio 只由 Saori 本人提供。如果是別人轉傳安裝檔給你，請先確認來源是不是 Saori 本人給你的，或改從上面的網址索取。</p>
+  <p class="verify">🔒 提醒：Reels Studio 只由 Saori 本人提供。如果是別人轉傳安裝檔給你，請先確認來源是不是 Saori 本人給你的，或改從上面的網址下載。</p>
   影片字型使用 justfont 的 jf open 粉圓，以 SIL Open Font License 1.1 釋出（授權全文見 <span class="file">.claude\reels-studio\font\OFL.txt</span>）。
   <p id="appver" style="margin:8px 0 0"></p>
 </footer>
@@ -1086,6 +1092,11 @@ function renderWelcome() {
 const HELP = { folder: null, reels: null, long: null, problems: 0 };
 // 回報問題或提建議 (Google 表單): the version is filled in through the form's pre-filled link
 const FEEDBACK_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform";
+const SUBSCRIBE = "https://lab.heysaori.com/reelsstudio.html?utm_source=reelsstudio&utm_medium=panel&utm_campaign=subscribe&utm_content=";
+// 「都準備好了」底下的一行：訂閱教學信（utm_content 分辨是 Reels 還是長片做完時點的）
+const subscribeLine = content => h("p", { class: "muted small", style: "margin:8px 0 0" },
+  "想知道還能怎麼做（YouTube 長片、純字卡、新功能）？",
+  h("a", { href: SUBSCRIBE + content + "#subscribe", target: "_blank", rel: "noopener" }, "訂閱 Reels Studio 教學信"), "，每月約 1–2 封。");
 const feedbackUrl = () => S && S.version ? `${FEEDBACK_FORM}?usp=pp_url&entry.1035488846=${encodeURIComponent(S.version)}` : FEEDBACK_FORM;
 const STUCK = [
   ["next", "不知道下一步要做什麼"],
@@ -2061,7 +2072,8 @@ async function loadProject(path) {
   }));
   const done = !next && !(r.problems && r.problems.length)
     ? h("div", { class: "note ok" }, h("b", {}, "都準備好了！"), " 看完影片、複製文案，就可以到 IG／TikTok 發文了。發文清單在 ",
-        h("span", { class: "file" }, "發文包\\發文清單.md"), "。", r.cards ? "純字卡影片沒有聲音，發文時記得在 App 裡加音樂。" : "") : "";
+        h("span", { class: "file" }, "發文包\\發文清單.md"), "。", r.cards ? "純字卡影片沒有聲音，發文時記得在 App 裡加音樂。" : "",
+        subscribeLine("reels_done")) : "";
   // which lines this folder shows: route yt keeps the Reels steps folded away, both puts the long video first
   const route = (r.project || {}).route, long = longCard(r);
   const reels = route === "yt" && !r.clips.length
@@ -2186,7 +2198,7 @@ function longCard(r) {
   }
   if (!next && !(r.problems && r.problems.length))
     parts.push(h("div", { class: "note ok" }, h("b", {}, "長片都準備好了！"), " 照 ", h("span", { class: "file" }, "發文包\\發文清單.md"),
-      " 的 YouTube 那一節上傳：影片、標題和說明欄、縮圖、字幕檔。上傳由你自己操作。"));
+      " 的 YouTube 那一節上傳：影片、標題和說明欄、縮圖、字幕檔。上傳由你自己操作。", subscribeLine("long_done")));
   return h("div", { class: "card" }, parts);
 }
 
