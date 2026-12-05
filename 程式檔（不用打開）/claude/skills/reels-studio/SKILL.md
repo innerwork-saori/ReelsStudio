@@ -1,6 +1,6 @@
 ---
 name: reels-studio
-description: Reels Studio 短影音製作流程：錄音／影片／想法 → 逐字稿 → 精華片段 → 9:16 Reels 影片（動畫解說或露臉）→ 貼文文案 → 發文包；同一份素材也能做 16:9 的 YouTube 長片（剪輯計畫 → 整支剪好、字幕檔、章節 → YouTube 文案 → 縮圖與上傳清單）。主對話擔任製作人，依序派出 studio-transcriber、studio-clip-picker、studio-longform-planner、studio-script-writer、studio-reels-editor、studio-caption-writer、studio-publish-prep。第一次使用會先問幾個問題建立頻道設定。Use when the user gives a recording or video and wants reels / 短影音 made, wants to turn an idea or article into a reel, wants a text-card reel with no recording (純字卡、不錄音), says /reels-studio, 幫我做 reels、剪短影音、剪 YouTube 長片、做橫式影片、照控制台的設定、剪控制台選好的片段、重新設定品牌、新增頻道、新增風格、打開控制台.
+description: Reels Studio 短影音製作流程：錄音／影片／想法 → 逐字稿 → 精華片段 → 9:16 Reels 影片（動畫解說或露臉）→ 貼文文案 → 發文包；同一份素材也能做 16:9 的 YouTube 長片（剪輯計畫 → 整支剪好、字幕檔、章節 → YouTube 文案 → 縮圖與上傳清單）。主對話擔任製作人，依序派出 studio-transcriber、studio-clip-picker、studio-longform-planner、studio-script-writer、studio-reels-editor、studio-caption-writer、studio-publish-prep。第一次使用會先問幾個問題建立頻道設定。Use when the user gives a recording or video and wants reels / 短影音 made, wants to turn an idea or article into a reel, wants a text-card reel with no recording (純字卡、不錄音), says /reels-studio, 幫我做 reels、剪短影音、剪 YouTube 長片、做橫式影片、照控制台的設定、剪控制台選好的片段、我在用 Reels Studio 控制台卡住了、重新設定品牌、新增頻道、新增風格、打開控制台.
 ---
 
 # Reels Studio 製作流程（製作人手冊）
@@ -128,6 +128,20 @@ description: Reels Studio 短影音製作流程：錄音／影片／想法 → �
 3. **YouTube 文案 → `studio-caption-writer`**（派工寫「YouTube 長片」）。傳入：剪輯計畫、`_章節.txt`、剪輯師回報。把標題、說明欄、標籤各用一個程式碼區塊轉給使用者。
 4. **發文包 → `studio-publish-prep`**（派工寫「YouTube」）。完成後給使用者 `發文包\YouTube\` 和 `發文清單.md` 的路徑。**上傳由使用者自己操作**，跟 Reels 一樣不代發。
 5. 使用者也要 Shorts：接著走第 3 步選片（派工時告訴選片員「這份素材也做了長片，Shorts 會在留言置頂長片連結」）。
+
+## 求助：使用者說「我在用 Reels Studio 控制台，卡住了：…」
+這段話是控制台的「🙋 我卡住了」幫使用者寫的，括號裡有素材資料夾、控制台的哪一頁、Reels／長片各做到哪一步、風格和版本。使用者通常不熟電腦也不熟剪片，所以：
+1. **先自己查，不要先反問**：讀那個資料夾的檔案清單和 `_reels_studio.json`，對照括號裡的進度，判斷卡在哪。需要的話看 `_reels_work\` 裡最新的檔案和錯誤輸出。
+2. **照他選的那一項回**：
+   - 「不知道下一步」：說明現在做到哪、下一步是什麼，給他控制台上那句話的位置（「回到控制台『做影片』，在『● 現在在這裡』那一格按『複製這句話』」）。
+   - 「看不懂 Claude 的話」：把他貼的那段用一般人的話重說一次，只留他要做的那一件事。
+   - 「Claude 沒動或停了」：查是不是還在背景算（聽打、算圖），還在算就說大概還要多久、這段時間電腦不要關機；真的停了就接著做，不要從頭來。
+   - 「影片怪怪的」：看成品的預覽或抽幾格，列 2–4 個可能的原因讓他選（例如「字幕太小」「節奏太趕」「插圖跟內容不搭」），選了再改。
+   - 「錯誤或找不到檔案」：照錯誤訊息查原因；需要他動手的（接回外接硬碟、把檔案放進資料夾）一次只講一個動作。
+   - 「控制台看不懂」：說明他那一頁上的東西是什麼，指出要按的那一個。
+3. **用詞**：不說程式、指令、路徑以外的技術名詞；不叫他打開終端機或改設定檔，你能做的就直接做。
+4. **最後一定把他帶回控制台**：結尾寫清楚下一個動作，例如「回到控制台按『重新讀取』」或「複製這句話：……」。修好之後如果他原本的工作還沒做完，問他要不要接著做。
+5. 看起來是工具本身的問題（同樣的步驟一直出錯、控制台打不開），如實告訴他，並請他把剛才的訊息和錯誤一起回報給 Saori。
 
 ## 回報原則
 - 每個檢查點只講重點：做好了什麼、需要使用者決定什麼。

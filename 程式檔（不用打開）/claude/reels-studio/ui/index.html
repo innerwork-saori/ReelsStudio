@@ -86,6 +86,24 @@
   .previewbox img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: block; }
   a[data-zoom] { cursor: zoom-in; }
   /* 點圖看大圖：頁面內的 popup，不另開視窗 */
+  /* 我卡住了 */
+  .btn.stuckbtn { background: var(--card); color: var(--accent); border-color: var(--accent); white-space: nowrap; flex: none; }
+  dialog.stuck { border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; width: min(640px, 92vw); max-height: 90vh;
+    background: var(--card); color: var(--ink); font: inherit; }
+  dialog.stuck::backdrop { background: rgba(58,52,49,.55); }
+  dialog.stuck h2 { margin: 0 0 4px; }
+  .stuckopts { display: grid; gap: 8px; margin: 12px 0; }
+  .stuckopts button { text-align: left; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 8px 14px;
+    font: inherit; color: inherit; cursor: pointer; }
+  .stuckopts button:hover { border-color: var(--highlight); }
+  .stuckopts button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  dialog.stuck textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  dialog.stuck .saybox { white-space: pre-wrap; background: var(--say); border-radius: 12px; padding: 10px 14px; margin: 8px 0; font-size: 15px; }
+  .stephelp { margin-top: 10px; }
+  .stephelp > summary { font-size: 15px; color: var(--muted); cursor: pointer; }
+  .stephelp details { margin: 6px 0 0 12px; }
+  .stephelp details summary { font-size: 15px; cursor: pointer; }
+  .stephelp details p { font-size: 15px; margin: 4px 0; }
   dialog.zoom { border: none; padding: 0; background: none; max-width: none; max-height: none; width: 100vw; height: 100vh;
     margin: 0; display: none; align-items: center; justify-content: center; }
   dialog.zoom[open] { display: flex; }
@@ -459,6 +477,7 @@
         <button class="chfolder" id="chfolder" hidden>📁&nbsp;<span id="chfolder-name"></span></button>
         <label class="chpick" title="做影片和設定都用這個風格">風格<select id="chpick"></select></label>
       </div>
+      <button class="btn small stuckbtn" id="stuck" type="button" title="不知道怎麼辦的時候按這裡，控制台會幫你寫好要問 Claude 的話">🙋 我卡住了</button>
       <button class="btn ghost small" id="quit" title="關掉這個控制台（之後可以從桌面捷徑再打開）">關閉</button>
     </div>
   </div>
@@ -695,7 +714,7 @@
 <!-- ============ 常見問題 ============ -->
 <section id="tab-faq" hidden>
   <h1>常見問題</h1>
-  <p class="lead">照你卡住的地方找。這裡沒有的，直接問 Claude 也可以。</p>
+  <p class="lead">照你卡住的地方找。這裡沒有的，按右上角的「🙋 我卡住了」，控制台會幫你寫好要問 Claude 的話。</p>
 
   <div class="card faq">
     <h2>剛開始</h2>
@@ -1054,6 +1073,105 @@ function renderWelcome() {
   $("#welcome-foot").replaceChildren("影片的長相（風格）和剪法都先用預設，做完第一支再調就好。",
     ...(hasBrand ? [] : [" 想先決定長相的話，可以看", h("button", { type: "button", class: "linklike", onclick: openMap }, "風格路線圖"), "。"]));
 }
+// ---------------- 我卡住了: pick what is wrong, get a full question for Claude (folder, step, style, version filled in) ----------------
+const HELP = { folder: null, reels: null, long: null, problems: 0 };
+const STUCK = [
+  ["next", "不知道下一步要做什麼"],
+  ["words", "Claude 回了一段我看不懂的話"],
+  ["stopped", "Claude 好像沒動，或做到一半停了"],
+  ["odd", "影片做出來怪怪的，但說不出哪裡怪"],
+  ["error", "畫面顯示錯誤，或說找不到檔案"],
+  ["panel", "控制台上的東西看不懂，不知道要按哪裡"],
+  ["other", "其他"],
+];
+const STUCK_ASK = {
+  words: "我把 Claude 剛才的回覆貼在下面，請用簡單的話再說一次，告訴我要做什麼：",
+  odd: "請先看剪好的影片和設定，猜猜看可能是哪裡怪，列出幾個選項讓我選。",
+  error: "畫面上寫的錯誤訊息（可以照抄或截圖貼上）：",
+};
+const SUB_LABEL = { make: "做影片", brand: "設定・風格", recipe: "設定・剪法", faq: "常見問題", welcome: "歡迎頁" };
+function stuckText(kind, more) {
+  const tab = [...document.querySelectorAll("main > section")].find(x => !x.hidden);
+  const b = S.brands.find(x => x.dir === S.current);
+  const ctx = [
+    HELP.folder && openFolder ? `素材資料夾：${HELP.folder}` : "還沒在控制台打開素材資料夾",
+    tab ? `控制台的「${SUB_LABEL[tab.id.replace("tab-", "")] || tab.id}」頁` : "",
+    HELP.folder && HELP.reels ? `Reels 做到「${HELP.reels}」` : "",
+    HELP.folder && HELP.long ? `YouTube 長片做到「${HELP.long}」` : "",
+    HELP.folder && HELP.problems ? "控制台說有檔案讀不到" : "",
+    b && b.exists ? `風格：${b.brand.name}` : "",
+    S.version ? `Reels Studio v${S.version}` : "",
+  ].filter(Boolean).join("；");
+  const what = kind === "other" ? (more || "（請寫下卡住的地方）") : STUCK.find(x => x[0] === kind)[1];
+  const extra = kind === "other" ? "" : [STUCK_ASK[kind] || "", more].filter(Boolean).join("\n");
+  return `我在用 Reels Studio 控制台，卡住了：${what}\n${extra ? extra + "\n" : ""}（${ctx}）\n` +
+         "請先看這個資料夾和控制台設定現在的狀態，用簡單的話告訴我發生了什麼事，以及我下一步要在控制台按哪裡、或要貼什麼給你。";
+}
+const stuckDlg = h("dialog", { class: "stuck", "aria-label": "我卡住了" });
+document.body.append(stuckDlg);
+function openStuck(kind) {
+  let pick = kind || null;
+  const more = h("textarea", { rows: 3, "aria-label": "想補充的話" });
+  const out = h("div", { class: "saybox" });
+  const opts = h("div", { class: "stuckopts" });
+  const hint = h("div", { class: "muted small" });
+  const draw = () => {
+    opts.replaceChildren(...STUCK.map(([k, t]) => h("button", { type: "button", "aria-pressed": String(pick === k),
+      onclick: () => { pick = k; draw(); more.focus(); } }, t)));
+    hint.textContent = pick === "words" ? "把 Claude 那段回覆複製貼在這裡：" : pick === "error" ? "錯誤訊息照抄在這裡（可以不寫）：" :
+      pick === "other" ? "寫下卡住的地方，一句話就好：" : "想補充的話（可以不寫）：";
+    out.textContent = pick ? stuckText(pick, more.value.trim()) : "先在上面選一個最接近的。";
+  };
+  more.addEventListener("input", draw);
+  stuckDlg.replaceChildren(
+    h("h2", {}, "哪裡卡住了？"),
+    h("p", { class: "muted small", style: "margin:0" }, "選一個最接近的，控制台會幫你寫好要問 Claude 的話，連同你現在的資料夾和進度一起帶上。"),
+    opts, hint, more,
+    h("div", { class: "small", style: "margin-top:10px" }, "要貼給 Claude 的話："), out,
+    h("p", { class: "muted small", style: "margin:4px 0 0" }, "在 Claude 桌面 App 開一個新的對話（或在原本的對話裡），貼上送出。如果有選資料夾的選項，選上面寫的素材資料夾。"),
+    h("div", { class: "actions", style: "margin-top:10px" },
+      h("button", { class: "btn", type: "button", onclick: () => {
+        if (!pick) { toast("先選一個最接近的"); return; }
+        if (pick === "other" && !more.value.trim()) { toast("寫下卡住的地方，一句話就好"); more.focus(); return; }
+        copy(out.textContent); } }, "複製這段話"),
+      h("button", { class: "btn ghost", type: "button", onclick: () => { showTab("faq"); stuckDlg.close(); } }, "先看常見問題"),
+      h("button", { class: "btn ghost", type: "button", onclick: () => stuckDlg.close() }, "關閉")));
+  draw();
+  stuckDlg.showModal();
+}
+$("#stuck").addEventListener("click", () => openStuck());
+
+// 這一步常見的問題: the FAQ answers that belong to the current step, shown under it (copied from the 常見問題 tab)
+const STEP_FAQ = {
+  reels: {
+    source: ["我只有想法，還沒有錄音", "照片、影片、聲音可以怎麼搭配？", "可以不錄音、不配音嗎？"],
+    transcript: ["複製的句子要貼到哪裡？", "剪一支要多久？", "做到一半關掉了，怎麼接著做？"],
+    picks: ["做到一半關掉了，怎麼接著做？", "只想讓這一支剪得不一樣"],
+    videos: ["剪一支要多久？", "只想讓這一支剪得不一樣", "控制台說讀不到檔案或影片"],
+    look: ["影片剪好了，為什麼沒有出現寫文案的句子？", "看完影片覺得推近太多、字卡太少，怎麼改？", "字幕有錯，或想改其中一支"],
+    captions: ["字幕有錯，或想改其中一支", "做好的影片和文案在哪裡？"],
+    pack: ["Claude 會幫我發文嗎？", "做好的影片和文案在哪裡？"],
+  },
+  long: {
+    transcript: ["長片會做哪些東西？", "長片要剪多久？", "複製的句子要貼到哪裡？"],
+    plan: ["長片會做哪些東西？", "長片的剪法可以調嗎？"],
+    video: ["長片要剪多久？", "做到一半關掉了，怎麼接著做？"],
+    captions: ["字幕有錯，或想改其中一支", "長片跟 Reels 可以一起做嗎？"],
+    pack: ["Claude 會幫我發文嗎？", "做好的影片和文案在哪裡？"],
+  },
+};
+function stepHelp(key, line) {
+  const faqs = [...document.querySelectorAll("#tab-faq details")];
+  const items = ((STEP_FAQ[line] || {})[key] || []).map(q => faqs.find(d => d.querySelector("summary").textContent.trim() === q))
+    .filter(Boolean).map(d => { const c = d.cloneNode(true); c.removeAttribute("id"); c.open = false;
+      c.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => faqGo(b)));
+      c.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => copy(b.dataset.copy)));
+      return c; });
+  return h("details", { class: "stephelp" }, h("summary", {}, "這一步常見的問題"), ...items,
+    h("p", { class: "small", style: "margin:8px 0 0" }, "還是卡住？",
+      h("button", { type: "button", class: "linklike", onclick: () => openStuck() }, "幫我寫好要問 Claude 的話")));
+}
+
 const PHRASES = [
   ["一段很長的錄音或影片（Podcast、訪談、講座、直播）", "幫我把這個檔案做成 3 支 reels", "會先聽打、挑精華讓你選，再開始剪"],
   ["一支自己拍的口播或 vlog", "幫我剪這支", "保留你的畫面，自動剪掉停頓，加上字幕和插圖"],
@@ -1908,6 +2026,8 @@ async function loadProject(path) {
   // the steps, with only the current one open
   const next = r.problems && r.problems.length ? null : nextStep(r);
   const curKey = next ? next[2] : null;
+  HELP.folder = r.folder; HELP.problems = (r.problems || []).length; HELP.long = null;
+  HELP.reels = curKey && (r.project || {}).route !== "yt" ? STEP_LABELS[curKey] || curKey : null;
   const picks = picksCard(r);
   const steps = h("ol", { class: "steps" }, r.steps.map(s => {
     const isCur = s.key === curKey;
@@ -1917,6 +2037,7 @@ async function loadProject(path) {
     if (s.key === "picks" && picks) extra.push(isCur ? picks : h("details", {}, h("summary", { class: "small" }, "看／改選好的片段"), picks));
     if (isCur) extra.push(gate ? watchFirst() : howToBox(r, next));
     if (isCur && S.cut && ["picks", "videos"].includes(s.key) && r.cut) extra.push(cutRow(r));   // the sentence here cuts clips: show how
+    if (isCur) extra.push(stepHelp(gate ? "look" : s.key, "reels"));
     return h("li", { class: s.done && !isCur ? "done" : isCur ? "current" : "" },
       h("span", { class: "mark" }, s.done && !isCur ? "✓" : isCur ? "●" : "○"),
       h("div", {}, h("div", { class: "label" }, label, isCur ? "　← 現在在這裡" : "",
@@ -2016,6 +2137,7 @@ function longCard(r) {
         h("button", { class: "btn ghost small", onclick: () => api("/api/open", { path: r.folder + "\\" + L.plan }).catch(e => toast(e.message)) }, "打開剪輯計畫"),
         h("button", { class: "btn small", onclick: () => save({ long: { plan_confirmed: true } }, "好，接著請 Claude 照計畫剪") }, "計畫看過了"))));
     if (isCur && !next[1] && next[1] !== null) extra.push(h("div", { class: "note" }, next[0]));
+    if (isCur) { HELP.long = s.label; extra.push(stepHelp(s.key, "long")); }
     return h("li", { class: s.done && !isCur ? "done" : isCur ? "current" : "" },
       h("span", { class: "mark" }, s.done && !isCur ? "✓" : isCur ? "●" : "○"),
       h("div", {}, h("div", { class: "label" }, s.label, isCur ? "　← 現在在這裡" : ""),
@@ -2525,14 +2647,15 @@ document.querySelectorAll("[data-go-recipe]").forEach(b => b.addEventListener("c
 
 // 常見問題: some answers take you straight to the place they talk about
 document.querySelectorAll("#tab-faq [data-copy], footer [data-copy]").forEach(b => b.addEventListener("click", () => copy(b.dataset.copy)));
-document.querySelectorAll("#tab-faq [data-go]").forEach(b => b.addEventListener("click", () => {
+document.querySelectorAll("#tab-faq [data-go]").forEach(b => b.addEventListener("click", () => faqGo(b)));
+function faqGo(b) {
   const go = b.dataset.go;
   if (go === "make") showTab("make");
   else if (go === "welcome") { renderWelcome(); showTab("welcome"); }
   else if (go === "recipe") showTab("recipe");
   else if (go === "new") { showTab("brand"); if (S.brands.some(x => x.exists)) $("#nb-open").click(); }
   else openMap();
-}));
+}
 // 現成道具: drawn from props.py on open (so new props show up by themselves), in the current style's colours
 $("#faq-props").addEventListener("toggle", async e => {
   if (!e.target.open) return;
