@@ -11,7 +11,8 @@ Check the channel's brand.json first: layout (title card / end card / subtitle s
 import math, os, sys, random
 sys.path.insert(0, os.path.join(os.path.expanduser("~"), ".claude", "reels-studio"))
 from reels_lib import *            # noqa: F401,F403  (palette, Xf, P, text, shapes, Timeline, Reel, ...)
-import props                       # ready-made objects: props.mug, props.sprout, props.balance ... (see its docstring)
+import props                       # ready-made objects (see its docstring). The props in this template only show HOW to
+                                   # write a scene: pick your own, and avoid the ones `design_history.py <material folder>` lists
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "RECORDING_Reels_片段N.mp4")    # <- final file next to the recording
@@ -69,6 +70,7 @@ SCENES = [
 TRANS = {"example": "circle", "end": "circle"}
 
 R = Reel(HERE, os.path.abspath(OUT), TL, SUBS, SCENES, TRANS)   # tag=... overrides the top label (default: brand)
+# free style: Reel(..., design="one line on this clip's design") so the next clip can do something else
 
 if __name__ == "__main__":
     R.cli()

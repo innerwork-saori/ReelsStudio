@@ -97,6 +97,9 @@ PALETTES = {   # bg may be light or dark; text straight on the background uses F
     # memo: warm cream paper, pastel sticky notes, coral keywords, butter-yellow punch note (memo preset)
     "memo":  dict(bg="#F6F1E7", ink="#2A2420", accent="#C8553D", highlight="#F7DE96", peach="#F6D5C0", rose="#EDCFC4",
                   sage="#CFDEC3", sky="#C9DCE6", lilac="#DCD0E6", alert="#B8432F", ok="#7FA07A", gray="#A39C94", deep="#3B342E"),
+    # chalk: dark green-slate board, chalk-white type, yellow chalk keywords (chalk preset); deep = a darker board
+    "chalk": dict(bg="#2E3A33", ink="#1B211E", fg="#EEEDE6", accent="#F3C75A", highlight="#F6DC94", peach="#F2BBA3", rose="#EE9A9A",
+                  sage="#A9D3A6", sky="#9FCDE8", lilac="#CDBDEA", alert="#F07A68", ok="#8FCB93", gray="#6F7C74", deep="#1F2924"),
     # clash pairs (8組經典撞色 + 16 more): the deeper colour is the accent, the brighter one the highlight
     "berry": dict(bg="#EEFBFC", ink="#3A0106", accent="#65020A", highlight="#18D5E7", peach="#F9C9B0", rose="#E98A7E",
                    sage="#9CC5A1", sky="#A8D5E2", lilac="#CFC4EC", alert="#E2533B", ok="#7DB88A", gray="#CAC9CB"),
@@ -181,14 +184,17 @@ LAYOUT_OPTIONS = {
 STYLE_OPTIONS = {
     # subtitle: white framed box / outlined text, no box / a pill per line / dark box / thin-line box / frosted card + accent bar / movie subtitle on a soft shade
     # ... / sticky: a pastel sticky note held by a strip of paper tape
-    "subtitle":   ["box", "outline", "pill", "dark", "frame", "glass", "film", "sticky"],
+    # chalk: chalk-white letters straight on the board, keywords in yellow chalk, underlined
+    "subtitle":   ["box", "outline", "pill", "dark", "frame", "glass", "film", "sticky", "chalk"],
     # title: taped note card / big text, no card / thin-frame card / colour slab / text on the paper + leaf rule / glowing panel + corner brackets / letter-spaced type between thin rules
     # / pinboard: big type on the paper, punch line on a pinned butter-yellow note
-    "title":      ["note", "bold", "line", "magazine", "leaf", "hud", "cinema", "pinboard"],
+    # chalk: rows written onto the board one after another, punch line in yellow chalk with a scribbled ring
+    "title":      ["note", "bold", "line", "magazine", "leaf", "hud", "cinema", "pinboard", "chalk"],
     # background: hand-drawn blobs + sparkles / flat / notebook grid / soft gradient / fern sprigs / dot grid + glows + circuit trace / dark vignette + grain + letterbox bars
     # / notes: warm paper grain + pastel notes pinned in the corners
-    "background": ["blobs", "plain", "grid", "gradient", "leaves", "tech", "film", "notes"],
-    "line":       ["bold", "thin", "soft"],                             # illustration outlines: thick ink / thin ink / thin and faded
+    # chalk: a green-slate chalkboard with eraser smears, chalk dust and a few chalk doodles in the margins
+    "background": ["blobs", "plain", "grid", "gradient", "leaves", "tech", "film", "notes", "chalk"],
+    "line":       ["bold", "thin", "soft", "chalk"],                    # illustration outlines: thick ink / thin ink / thin and faded / rough chalk white
     "motion":     ["bouncy", "snappy", "gentle"],                       # overshoot of every pop-in + transition length
     # end card layout (deep: full deep-colour page, round badge; hud: icon on a bracketed tile; credits: dark film-credits page)
     # pinned: icon on a taped sticky note, name on the paper, filled button
@@ -205,6 +211,7 @@ STYLE_PRESETS = {
     "tech":     {"subtitle": "glass", "title": "hud", "background": "tech", "line": "thin", "motion": "snappy", "end": "hud"},
     "cinema":   {"subtitle": "film", "title": "cinema", "background": "film", "line": "thin", "motion": "gentle", "end": "credits"},
     "memo":     {"subtitle": "sticky", "title": "pinboard", "background": "notes", "line": "thin", "motion": "gentle", "end": "pinned"},
+    "chalk":    {"subtitle": "chalk", "title": "chalk", "background": "chalk", "line": "chalk", "motion": "snappy", "end": "minimal"},
 }
 
 def load_brand():
@@ -321,8 +328,9 @@ def mix(a, b, k):
 DEEP = _pal.get("deep") or mix(ACC, INK, 0.45)   # end "deep" page colour (only palette leaf sets its own)
 
 # style "line": every INK outline (props, cards, frames) is drawn through P(), so it follows the channel's look
-LINE_W = {"bold": 1.0, "thin": 0.55, "soft": 0.6}[STYLE["line"]]
-LINE_INK = mix(INK, BG, 0.42) if STYLE["line"] == "soft" else INK
+LINE_W = {"bold": 1.0, "thin": 0.55, "soft": 0.6, "chalk": 0.75}[STYLE["line"]]
+LINE_INK = mix(INK, BG, 0.42) if STYLE["line"] == "soft" else (FG if STYLE["line"] == "chalk" else INK)
+CHALK_LINE = STYLE["line"] == "chalk"         # every outline drawn as a rough chalk stroke
 # style "motion": eback()'s overshoot (every pop-in, including the clip script's own) and transition length
 MOTION_S = {"bouncy": 1.0, "snappy": 0.35, "gentle": 0.0}[STYLE["motion"]]
 
@@ -358,9 +366,33 @@ def hx(h, a=1.0):
     h = h.lstrip("#")
     return skia.Color(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(clamp(a) * 255))
 
+# ---------------- per-clip variation (design_history.py) ----------------
+# Every clip of a channel gets its own illustration look and background composition, chosen in Reel() so that it
+# differs from the channel's last clips (design_history.json in the channel folder). Palette, font, subtitles,
+# title and end card stay the channel's own. Before a Reel exists (panel previews) everything is the plain default.
+LOOKS = ("ink", "sketch", "tinted", "fine")     # how props are outlined: as is / hand-drawn wobble / colour ink / fine pen
+VARY = {"look": "ink", "layout": 0, "texture": None}   # layout 0..7: bit 1 mirror, bit 2 upside down, bit 4 other accent colours
+# background textures (TEXTURES) each clip may get on top of its background, by background kind: None = as designed.
+# Dark / very particular looks (tech, film, chalk) only get the composition change. "free" decides for itself.
+TEXTURES = ("wash", "cutout", "halftone", "pencil")   # watercolour wash / paper cut-outs / halftone print / pencil hatching
+TEXTURE_POOL = {"blobs": [None, "wash", "cutout", "pencil"], "plain": [None, "halftone", "wash"],
+                "gradient": [None, "halftone", "cutout"], "grid": [None, "pencil", "wash"], "leaves": [None, "wash", "pencil"],
+                "notes": [None, "pencil", "cutout"]}
+PROP_DEPTH = [0]                                # > 0 while a props.py prop is drawing (props.py wraps its functions)
+
+def _look_outline(stroke, a, p):
+    look = VARY["look"]
+    if look == "sketch":
+        p.setPathEffect(skia.DiscretePathEffect.Make(10, max(2.0, stroke * 0.45), 7))
+    elif look == "tinted":
+        p.setColor(hx(ACC if CHALK_LINE else mix(ACC, INK, 0.3), a))
+    elif look == "fine":
+        p.setStrokeWidth(max(2.0, stroke * 0.55)); p.setColor(hx(mix(LINE_INK, BG, 0.25), a))
+
 def P(color, a=1.0, stroke=0, blur=0, shader=None, dash=None, raw=False):
     """paint; an INK stroke is an outline and follows the style's line weight / colour (raw=True: exact as given)"""
-    if stroke and not raw and color == INK and (LINE_W != 1.0 or LINE_INK != INK):
+    ink = stroke and not raw and color == INK
+    if ink and (LINE_W != 1.0 or LINE_INK != INK):
         stroke, color = max(2.0, stroke * LINE_W), LINE_INK
     p = skia.Paint(AntiAlias=True, Color=hx(color, a))
     if stroke:
@@ -369,6 +401,8 @@ def P(color, a=1.0, stroke=0, blur=0, shader=None, dash=None, raw=False):
     if blur: p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, blur))
     if shader: p.setShader(shader)
     if dash: p.setPathEffect(skia.DashPathEffect.Make(dash, 0))
+    if ink and CHALK_LINE: p.setPathEffect(skia.DiscretePathEffect.Make(9, max(1.2, stroke * 0.22), 3))
+    if ink and PROP_DEPTH[0] and VARY["look"] != "ink": _look_outline(stroke, a, p)
     return p
 
 def lin(x0, y0, x1, y1, cols):
@@ -634,10 +668,146 @@ LEAVES = [(x * KX, y * KY, ang, ln * KS, col) for x, y, ang, ln, col in
           [(1080, 40, -140, 520, "sage"), (-20, 900, 40, 460, "sage"), (40, 1900, 25, 480, "sage"),
            (1090, 1450, -35, 420, "sage"), (120, 260, -150, 210, "acc"), (60, 1640, 30, 190, "acc")]]
 
+def _blob_path(x, y, r, t, seed=0):
+    """the soft wobbly blob outline blob() fills"""
+    p = skia.Path(); n = 8; pts = []
+    for i in range(n):
+        ang = i / n * 2 * math.pi
+        rr = r * (1 + 0.08 * math.sin(t * 0.8 + i * 1.7 + seed) + 0.05 * math.cos(i * 2.3 + seed))
+        pts.append((x + rr * math.cos(ang), y + rr * math.sin(ang)))
+    p.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
+    for i in range(n):
+        a0, a1 = pts[(i + 1) % n], pts[(i + 2) % n]
+        p.quadTo(a0[0], a0[1], (a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2)
+    p.close(); return p
+
+def _rough(p, seg=12, dev=2.0, seed=5):
+    p.setPathEffect(skia.DiscretePathEffect.Make(seg, dev, seed)); return p
+
+_TEX_CACHE = {}
+
+def _tex_wash(c, x, y, r, col, a, t, seed):
+    """watercolour: three thin glazes, a darker pigment rim, granulation inside"""
+    for j, (dx, dy, kr, al) in enumerate(((0, 0, 1.0, 0.5), (r * 0.09, -r * 0.07, 0.8, 0.42), (-r * 0.12, r * 0.08, 0.58, 0.38))):
+        pth = _blob_path(x + dx, y + dy, r * kr, t * 0.6, seed + j * 2.1)
+        c.drawPath(pth, P(col, min(0.9, al * a * 1.6), blur=r * 0.04))
+        c.drawPath(pth, P(mix(col, INK, 0.3), min(0.5, 0.55 * a), stroke=max(3.0, r * 0.02), blur=r * 0.012, raw=True))
+    c.save(); c.clipPath(_blob_path(x, y, r, t * 0.6, seed), skia.ClipOp.kIntersect, True)
+    c.drawPoints(skia.Canvas.kPoints_PointMode, PAPER_GRAIN, P(mix(col, INK, 0.35), min(0.6, 0.7 * a), stroke=3.2, raw=True))
+    c.restore()
+
+def _tex_cutout(c, x, y, r, col, a, t, seed):
+    """paper cut-outs: a torn-edged sheet with a drop shadow and a smaller sheet of another colour on it"""
+    al = min(1.0, 0.55 + a)
+    for j, (dx, dy, kr, cc) in enumerate(((0, 0, 0.95, mix(col, BG, 0.3)), (r * 0.16, -r * 0.12, 0.52, mix(_vc(SUN) if col != _vc(SUN) else _vc(SKY), BG, 0.35)))):
+        pth = _blob_path(x + dx, y + dy, r * kr, t * 0.25, seed + j * 3.3)
+        with Xf(c, 9, 14): c.drawPath(pth, _rough(P(INK, 0.14 * al, blur=9), 22, r * 0.02, int(seed * 7) + j))
+        c.drawPath(pth, _rough(P(cc, al), 22, r * 0.02, int(seed * 7) + j))
+
+def _tex_halftone(c, x, y, r, col, a, t, seed):
+    """halftone print: a staggered dot screen, dots shrinking towards the edge"""
+    key = ("ht", round(x), round(y), round(r))
+    pth = _TEX_CACHE.get(key)
+    if pth is None:
+        pth = skia.Path(); step = 26
+        for j, yy in enumerate(range(int(y - r), int(y + r), step)):
+            off = step / 2 if j % 2 else 0
+            for xx in range(int(x - r - off), int(x + r), step):
+                d = math.hypot(xx + off - x, yy - y) / r
+                if d < 1: pth.addCircle(xx + off, yy, step * 0.5 * (1 - d) ** 0.6)
+        _TEX_CACHE[key] = pth
+    with Xf(c, 8 * math.sin(t * 0.4 + seed), 8 * math.cos(t * 0.35 + seed)):
+        c.drawPath(pth, P(mix(col, INK, 0.12), min(1.0, 0.4 + a)))
+
+def _tex_pencil(c, x, y, r, col, a, t, seed):
+    """coloured pencil: diagonal hatching inside a sketchy outline"""
+    key = ("hatch", round(x), round(y), round(r))
+    hatch = _TEX_CACHE.get(key)
+    if hatch is None:
+        hatch = skia.Path(); R = r * 1.3
+        for k in range(-int(2 * R), int(2 * R), 15):
+            hatch.moveTo(x - R + k, y + R); hatch.lineTo(x + R + k, y - R)
+        _TEX_CACHE[key] = hatch
+    pth = _blob_path(x, y, r, t * 0.5, seed)
+    c.save(); c.clipPath(pth, skia.ClipOp.kIntersect, True)
+    c.drawPath(hatch, _rough(P(mix(col, INK, 0.3), min(0.85, 0.3 + a), stroke=3, raw=True), 16, 1.4, int(seed * 5)))
+    c.restore()
+    c.drawPath(pth, _rough(P(mix(col, INK, 0.45), 0.55, stroke=3.2, raw=True), 12, 2.0, int(seed * 5) + 1))
+
+_TEXTURE_FN = {"wash": _tex_wash, "cutout": _tex_cutout, "halftone": _tex_halftone, "pencil": _tex_pencil}
+TEX_SHAPES = [(-40, 300, 300, "peach", 0.45), (1120, 1500, 340, "highlight", 0.22), (1100, 250, 180, "sage", 0.25), (-60, 1650, 220, "rose", 0.2)]
+
+def texture_layer(c, t, kind, full=False, a=1.0):
+    """corner shapes in a texture (TEXTURES): watercolour / paper cut-outs / halftone / pencil. full: the four shapes
+    of the blobs background (it replaces the blobs); else the two big ones, lighter, on top of another background.
+    paper_bg() draws the clip's own texture by itself; free style may call this with any kind."""
+    fn = _TEXTURE_FN.get(kind)
+    if not fn: return
+    for i, (x, y, r, col, al) in enumerate(TEX_SHAPES if full else TEX_SHAPES[:2]):
+        fn(c, x * KX, y * KY, r * KS if not PORTRAIT else r, _vc(_pal[col]), al * a * (1 if full else 0.7), t, i + 1)
+    if kind in ("wash", "pencil"):
+        c.drawPoints(skia.Canvas.kPoints_PointMode, PAPER_GRAIN, P(FG, 0.04 * a, stroke=2.2, raw=True))
+
+# ---- chalk: speckled letters, rough strokes ----
+_rc = random.Random(11)
+CHALK_HOLES = [skia.Point(_rc.uniform(-660, 660), _rc.uniform(-560, 560)) for _ in range(5200)]
+
+class chalk_layer:
+    """with chalk_layer(c): ...  everything drawn inside gets the dry, speckled look of chalk (centred on the origin)"""
+    def __init__(s, c, k=1.0): s.c, s.k = c, k
+    def __enter__(s): s.c.saveLayer(skia.Rect(-660, -560, 660, 560), None)
+    def __exit__(s, *a):
+        p = P("#000000", 0.6 * s.k, stroke=2.6, raw=True); p.setBlendMode(skia.BlendMode.kDstOut)
+        s.c.drawPoints(skia.Canvas.kPoints_PointMode, CHALK_HOLES, p); s.c.restore()
+
+def chalk_paint(col=None, a=1.0, w=6, seed=3):
+    """a rough chalk stroke paint (col defaults to the chalk white FG)"""
+    return _rough(P(col or FG, a, stroke=w, raw=True), 8, max(1.2, w * 0.25), seed)
+
+def _vc(col):
+    """a decoration colour, swapped for another pastel of the palette on layouts 4..7"""
+    if not VARY["layout"] & 4: return col
+    return {PEACH: SAGE, SAGE: PEACH, SUN: SKY, SKY: SUN, ROSE: LILAC, LILAC: ROSE}.get(col, col)
+
+class _composed:
+    """the clip's background composition: mirrored (layout bit 1) and / or upside down (bit 2)"""
+    def __init__(s, c): s.c = c
+    def __enter__(s):
+        s.c.save(); L = VARY["layout"]
+        if L & 1: s.c.translate(W, 0); s.c.scale(-1, 1)
+        if L & 2: s.c.translate(0, H); s.c.scale(1, -1)
+    def __exit__(s, *a): s.c.restore()
+
 def deco(c, t, a=1.0):
+    """the channel's decoration layer (style "background"), in this clip's composition"""
+    with _composed(c): _deco(c, t, a)
+
+def paper_bg(c, t, base=BG):
+    """the channel's background (style "background"), in this clip's composition; base: the paper colour, e.g. SKY
+    for a contrasting scene"""
+    c.drawColor(hx(base))
+    with _composed(c): _paper_bg(c, t, base)
+
+def _deco(c, t, a=1.0):
     """the channel's decoration layer (style "background"): sparkles + rings / none / a few pencil marks / soft glints"""
     bgs = STYLE["background"]
     if bgs in ("plain", "leaves", "notes"): return    # leaves / notes: the sprigs / corner notes are part of paper_bg
+    if bgs == "chalk":                       # a few chalk doodles in the margins: a star, a spiral, little crosses
+        pl = chalk_paint(a=0.42 * a, w=5)
+        st = skia.Path()
+        for i in range(11):
+            ang = -math.pi / 2 + i * math.pi / 5; rr = 30 if i % 2 == 0 else 13
+            (st.moveTo if i == 0 else st.lineTo)(95 + rr * math.cos(ang), 430 * KY + rr * math.sin(ang))
+        c.drawPath(st, chalk_paint(ACC, 0.5 * a, 5))
+        sp = skia.Path(); cx, cy = W - 95, 820 * KY + 5 * math.sin(t * 1.2)
+        for i in range(40):
+            ang = i * 0.45; rr = 3 + i * 0.85
+            (sp.moveTo if i == 0 else sp.lineTo)(cx + rr * math.cos(ang), cy + rr * math.sin(ang))
+        c.drawPath(sp, pl)
+        for i, (x, y) in enumerate(_xy([(110, 1240), (980, 1180), (930, 410)])):
+            k = 12 * (0.8 + 0.2 * math.sin(t * 2 + i))
+            c.drawLine(x - k, y - k, x + k, y + k, pl); c.drawLine(x - k, y + k, x + k, y - k, pl)
+        return
     if bgs == "tech":                        # small crosshairs + blinking data dots in the margins
         for i, (x, y) in enumerate(_xy([(70, 470), (1010, 760), (90, 1240)])):
             r = 14; yy = y + 4 * math.sin(t * 1.3 + i); pl = P(ACC, 0.45 * a, stroke=3, raw=True)
@@ -652,7 +822,7 @@ def deco(c, t, a=1.0):
         return
     if bgs == "blobs":
         for i, (x, y, r, col) in enumerate(SPARKS):
-            star4(c, x, y + 6 * math.sin(t * 1.4 + i), r * (0.65 + 0.35 * math.sin(t * 2.6 + i * 1.3)), col, a)
+            star4(c, x, y + 6 * math.sin(t * 1.4 + i), r * (0.65 + 0.35 * math.sin(t * 2.6 + i * 1.3)), _vc(col), a)
         for i, (x, y) in enumerate(_xy([(110, 1010), (980, 980), (930, 420)])):
             c.drawCircle(x, y + 5 * math.sin(t * 2 + i), 9, P(FG, 0.25 * a, stroke=4))
     elif bgs == "grid":                      # doodles in the notebook margin
@@ -663,13 +833,40 @@ def deco(c, t, a=1.0):
         for i, ((x, y), r) in enumerate(zip(_xy([(130, 460), (960, 820), (900, 1210)]), (16, 20, 12))):
             star4(c, x, y + 5 * math.sin(t * 1.4 + i), r * (0.7 + 0.3 * math.sin(t * 2.6 + i)), WHITE, 0.85 * a)
 
-def paper_bg(c, t, base=BG):
-    """the channel's background (style "background"); base: the paper colour, e.g. SKY for a contrasting scene"""
+def _chalk_board(c):
+    """the static part of the chalkboard: eraser smears and sweeps, chalk dust"""
+    for x, y, rx, ry in ((300, 520, 430, 170), (790, 1380, 470, 190), (600, 960, 540, 130)):
+        c.drawOval(skia.Rect.MakeXYWH(x * KX - rx, y * KY - ry, 2 * rx, 2 * ry), P(FG, 0.04, blur=60))
+    for (x, y, r, a0, sw) in ((560, 760, 520, 200, 110), (480, 1520, 600, -25, 80)):
+        arc = skia.Path(); arc.addArc(skia.Rect.MakeXYWH(x * KX - r, y * KY - r, 2 * r, 2 * r), a0, sw)
+        c.drawPath(arc, P(FG, 0.035, stroke=130, blur=26, raw=True))
+    c.drawPoints(skia.Canvas.kPoints_PointMode, PAPER_GRAIN, P(FG, 0.07, stroke=2.2, raw=True))
+
+_BG_CACHE = {}
+
+def _cached(c, key, draw):
+    """draw a static background layer through a cached full-canvas image (textures and the chalkboard are costly)"""
+    img = _BG_CACHE.get(key)
+    if img is None:
+        surf = skia.Surface(W, H)
+        with surf as cc:
+            cc.clear(skia.ColorTRANSPARENT); draw(cc)
+        img = _BG_CACHE[key] = surf.makeImageSnapshot()
+    c.drawImage(img, 0, 0)
+
+def _paper_bg(c, t, base=BG):
     bgs = STYLE["background"]
-    c.drawColor(hx(base))
-    if bgs == "blobs":
-        blob(c, -40, 300 * KY, 300, PEACH, 0.45, t, 1); blob(c, 1120 * KX, 1500 * KY, 340, SUN, 0.22, t, 2)
-        blob(c, 1100 * KX, 250 * KY, 180, SAGE, 0.25, t, 3); blob(c, -60, 1650 * KY, 220, ROSE, 0.2, t, 4)
+    tex = VARY["texture"] if VARY["texture"] in TEXTURES else None
+    if tex:                                   # drawn under the background's own marks (grid lines, sprigs, notes)
+        full = bgs == "blobs"                 # on the blobs background the textured shapes replace the blobs
+        _cached(c, ("tex", tex, full, VARY["layout"] & 4), lambda cc: texture_layer(cc, 0, tex, full=full))
+        if full: return
+    if bgs == "chalk":                        # slate board, eraser smears and sweeps, chalk dust
+        if base != BG: c.drawColor(hx(mix(BG, base, 0.1)))     # a contrasting scene: the same board, a touch warmer / cooler
+        _cached(c, ("chalk",), _chalk_board)
+    elif bgs == "blobs":
+        blob(c, -40, 300 * KY, 300, _vc(PEACH), 0.45, t, 1); blob(c, 1120 * KX, 1500 * KY, 340, _vc(SUN), 0.22, t, 2)
+        blob(c, 1100 * KX, 250 * KY, 180, _vc(SAGE), 0.25, t, 3); blob(c, -60, 1650 * KY, 220, _vc(ROSE), 0.2, t, 4)
     elif bgs == "grid":
         line = P(FG, 0.07, stroke=2, raw=True)
         for x in range(30, W, 60): c.drawLine(x, 0, x, H, line)
@@ -682,7 +879,7 @@ def paper_bg(c, t, base=BG):
                   0.9 if col == "sage" else 0.75, n=8 if ln > 300 else 5)
     elif bgs == "tech":                      # cool dot grid, two slow glows, thin circuit traces with a running light
         c.drawPaint(P(base, shader=lin(0, 0, 0, H, [mix(base, WHITE, 0.6), base])))
-        for x, y, r, col, a in ((900 * KX + 40 * math.sin(t * 0.35), 420 * KY, 560, ACC, 0.13), (160 * KX, 1500 * KY + 40 * math.cos(t * 0.3), 600, SUN, 0.20)):
+        for x, y, r, col, a in ((900 * KX + 40 * math.sin(t * 0.35), 420 * KY, 560, ACC, 0.13), (160 * KX, 1500 * KY + 40 * math.cos(t * 0.3), 600, _vc(SUN), 0.20)):
             c.drawCircle(x, y, r, P(col, shader=skia.GradientShader.MakeRadial(skia.Point(x, y), r, [hx(col, a), hx(col, 0)])))
         dot = P(FG, 0.10)
         for yy in range(42, H, 54):
@@ -708,13 +905,13 @@ def paper_bg(c, t, base=BG):
         c.drawPoints(skia.Canvas.kPoints_PointMode, PAPER_GRAIN, P(FG, 0.045, stroke=2.2, raw=True))
         for i, (x, y, w, h, rot, col, hold) in enumerate(CORNER_NOTES):
             with Xf(c, x, y, 1, rot + 0.6 * math.sin(t * 0.5 + i * 2.1)):
-                memo_note(c, -w / 2, -h / 2, w, h, note_fill(_pal[col]), 0.9)
+                memo_note(c, -w / 2, -h / 2, w, h, note_fill(_vc(_pal[col])), 0.9)
                 for j in range(3): c.drawLine(-w / 2 + 50, -h / 2 + 120 + j * 44, w / 2 - 70 - j * 40, -h / 2 + 120 + j * 44, P(FG, 0.10, stroke=5, raw=True))
                 washi(c, hold * w * 0.15, -h / 2, 150, hold * 6)
     elif bgs == "gradient":
         top, bot =(mix(base, WHITE, 0.08), mix(base, ACC, 0.12)) if DARK else (mix(base, WHITE, 0.5), mix(base, PEACH, 0.4))
         c.drawPaint(P(base, shader=lin(0, 0, 0, H, [top, bot])))
-        for x, y, r, col, a in ((860 * KX + 30 * math.sin(t * 0.4), 520 * KY, 520, SUN, 0.30), (180 * KX, 1450 * KY + 30 * math.cos(t * 0.35), 560, SKY, 0.26)):
+        for x, y, r, col, a in ((860 * KX + 30 * math.sin(t * 0.4), 520 * KY, 520, _vc(SUN), 0.30), (180 * KX, 1450 * KY + 30 * math.cos(t * 0.35), 560, _vc(SKY), 0.26)):
             c.drawCircle(x, y, r, P(col, shader=skia.GradientShader.MakeRadial(skia.Point(x, y), r, [hx(col, a), hx(col, 0)])))
 
 # memo background: fixed paper grain, and (centre x, y, w, h, angle, colour key, tape side -1/0/1) notes peeking in at the corners
@@ -973,6 +1170,8 @@ def draw_subtitle(c, t, s, t0, who="r"):
             rrect(c, -bw / 2 + 16, -bh / 2 + 22, 8, bh - 44, 4, P(ACC))
         elif st == "film":                   # no box: a soft shade behind light type, like a movie subtitle
             rrect(c, -bw / 2 + 10, -bh / 2 + 6, bw - 20, bh - 12, bh / 2, P("#000000", 0.42, blur=34))
+        elif st == "chalk":                  # no box: a soft dark shade only, so the chalk reads over pictures too
+            rrect(c, -bw / 2 + 10, -bh / 2 + 6, bw - 20, bh - 12, bh / 2, P("#000000", 0.28, blur=34))
         elif st == "sticky":                 # a pastel note, a little crooked (the same way for the same line), taped at the top
             c.rotate((sum(map(ord, s)) % 5 - 2) * 0.6)
             memo_note(c, -bw / 2, -bh / 2, bw, bh, note_fill(SAGE if chip else SUN))
@@ -983,6 +1182,11 @@ def draw_subtitle(c, t, s, t0, who="r"):
             with Xf(c, -bw / 2 + 20, -bh / 2 - 6):
                 rrect(c, 0, -26, cw, 50, 25, P(SAGE)); rrect(c, 0, -26, cw, 50, 25, P(INK, 0.8, stroke=3))
                 text(c, chip, cw / 2, 12, 32, INK)
+        if st == "chalk":
+            with chalk_layer(c, 0.8):
+                for i, l in enumerate(lines):
+                    rich_line(c, l, 0, y0 + i * lh, sz, base=FG, acc=ACC, hi=False, bold=1.6, under=True)
+            return
         for i, l in enumerate(lines):
             if st == "dark": rich_line(c, l, 0, y0 + i * lh, sz, base=WHITE, acc=SUN, hi=False)
             elif st == "outline": rich_line(c, l, 0, y0 + i * lh, sz, base=WHITE, acc=SUN, hi=False, outline=sz * 0.13)
@@ -1003,7 +1207,7 @@ def draw_subtitle_lower(c, t, s, t0, who="r"):
     wmax = max(f.measureText(_plain(l)) for l in lines)
     bw, bh = wmax + 64, lh * len(lines) + 22
     chip = None if who == "r" else (BRAND["speaker_label"] if who == "h" else who)
-    dark = STYLE["subtitle"] in ("dark", "outline", "film")
+    dark = STYLE["subtitle"] in ("dark", "outline", "film", "chalk")
     k = eo(prog(t, t0, 0.18))
     cy = SUB_Y - (len(lines) - 1) * lh / 2            # grow upwards, keep the bottom edge where it is
     with Xf(c, W / 2, cy + (1 - k) * 10, 1, 0, clamp(prog(t, t0, 0.12) * 1.2)):
@@ -1030,6 +1234,13 @@ def top_tag(c, t, label):
         with Xf(c, W / 2, 318):
             w = text_spaced(c, label, 0, 10, fit(label, 32, 640), FG, a=0.8, sp=0.22, maxw=640)
             for d in (-1, 1): c.drawLine(d * (w / 2 + 26), 0, d * (w / 2 + 86), 0, P(SUN, 0.7, stroke=2, raw=True))
+        return
+    if STYLE["background"] == "chalk":       # the label chalked on the board, a rough line under it
+        with Xf(c, W / 2, 318):
+            sz = fit(label, 36, 820); w = font(sz).measureText(label)
+            with chalk_layer(c, 0.7):
+                text(c, label, 0, 8, sz, FG, a=0.85, bold=1)
+                c.drawLine(-w / 2 - 10, 32, w / 2 + 10, 28, chalk_paint(ACC, 0.7, 4))
         return
     if STYLE["background"] == "notes":       # the label written on a strip of paper tape
         with Xf(c, W / 2, 318, 1, -1.5):
@@ -1082,7 +1293,7 @@ def title_wash(c):
     style = STYLE["title"]
     if style in ("leaf", "pinboard"):
         c.drawRect(skia.Rect.MakeWH(W, H), P(BG, 0.62))
-    elif style == "cinema":                  # light type straight on the picture: darken it like a film still
+    elif style in ("cinema", "chalk"):      # light type straight on the picture: darken it like a film still
         c.drawRect(skia.Rect.MakeWH(W, H), P("#000000", 0.5))
     else:
         a = 0.42 if style == "bold" else 0.22
@@ -1171,6 +1382,25 @@ def _title_styled(c, t, lt, rows, punch, punch_bg, y, k, style):
                 w = text_spaced(c, punch, 0, sz * 0.36, sz, SUN, sp=0.12, bold=2, maxw=860)
                 rw = w * 0.5 * eo(prog(lt, 1.2, 0.8))
                 c.drawLine(-rw, sz * 0.36 + 44, rw, sz * 0.36 + 44, P(SUN, 0.7, stroke=2, raw=True))
+    elif style == "chalk":                   # rows chalked onto the board left to right, punch in yellow with a scribbled ring
+        label = BRAND["tag"] or BRAND["name"]
+        top = -300 if n == 3 else -240; step = 122
+        with Xf(c, W / 2, y), chalk_layer(c, 0.85):
+            text_spaced(c, label, 0, top, fit(label, 32, 640), FG, a=0.7 * eo(prog(lt, 0, 0.4)), sp=0.2, maxw=640)
+            for i, s in enumerate(rows):
+                kw = eio(prog(lt, 0.15 + i * 0.32, 0.42))
+                if kw <= 0: continue
+                ry = top + 95 + i * step
+                c.save(); c.clipRect(skia.Rect.MakeXYWH(-W / 2, ry - 75, W * kw, 150))
+                rich_line(c, s, 0, ry + 30, fit(_plain(s), 96, 920), base=FG, acc=ACC, hi=False, bold=1.8)
+                c.restore()
+            t0 = 0.15 + n * 0.32
+            sz = fit(punch, 128, 800); w = font(sz).measureText(punch); py = top + 95 + n * step + 70
+            ka = eo(prog(lt, t0, 0.35))
+            with Xf(c, shake, py, lerp(1.1, 1, ka), -2, ka):
+                text(c, punch, 0, sz * 0.36, sz, ACC, bold=2.5)
+            ring = skia.Path(); ring.addOval(skia.Rect.MakeXYWH(-w / 2 - 60, py - sz * 0.55, w + 120, sz * 1.25))
+            with Xf(c, shake, 0, 1, -3): path_part(c, ring, eo(prog(lt, t0 + 0.3, 0.5)) * 1.06, chalk_paint(ACC, 0.9, 6))
     elif style == "pinboard":                # small spaced label, big type on the paper, punch on a taped butter-yellow note
         label = BRAND["tag"] or BRAND["name"]
         top = -330 if n == 3 else -260
@@ -1277,7 +1507,8 @@ def _cta(c, cta, filled=True, width=560):
         shadow(c, -bw / 2, -66, bw, 132, 66, 0.18)
         rrect(c, -bw / 2, -66, bw, 132, 66, P(ACC)); rrect(c, -bw / 2, -66, bw, 132, 66, P(INK, stroke=6))
     else:
-        rrect(c, -bw / 2, -66, bw, 132, 66, P(WHITE, 0.7)); rrect(c, -bw / 2, -66, bw, 132, 66, P(ACC, stroke=5, raw=True))
+        rrect(c, -bw / 2, -66, bw, 132, 66, P(INK, 0.35) if DARK else P(WHITE, 0.7))   # dark page: no light pill under accent text
+        rrect(c, -bw / 2, -66, bw, 132, 66, P(ACC, stroke=5, raw=True))
     col = WHITE if filled else ACC
     tri = skia.Path(); tri.moveTo(-bw / 2 + 90, -30); tri.lineTo(-bw / 2 + 90, 30); tri.lineTo(-bw / 2 + 142, 0); tri.close()
     c.drawPath(tri, P(col))
@@ -1521,6 +1752,11 @@ class Reel:
             k 0..1 eased, prev() / cur() draw the outgoing / incoming scene.
     subtitle: optional fn(c, t, text, t0, who) drawn instead of draw_subtitle (free style: your own subtitle look;
             keep it inside 250..1670 px and readable).
+    design: one line on this clip's own design (free style: background, subtitle look, opening, transitions), kept in
+            the channel's design_history.json so the next clip can do something else.
+    look / layout / texture: force the illustration look (LOOKS) / background composition (0..7) / background texture
+            (TEXTURES, or "none") instead of the automatic one
+            (brand.json style.vary false turns the automatic variation off for a channel).
     tag=False hides the top label (as does brand.json layout.top_tag false).
     source_video: the speaker's own recording (same file words.py read, so its clock = SOURCE seconds) for R.face().
     rotate: force the source footage rotation if the file's tag is wrong (see VideoSource).
@@ -1529,8 +1765,11 @@ class Reel:
     TR = {"bouncy": 0.32, "snappy": 0.24, "gentle": 0.45}[STYLE["motion"]]
 
     def __init__(s, clipdir, out_mp4, timeline, subs, scenes, trans, tag=None, hide_tag=("title", "end"),
-                 source_video=None, rotate=None, subtitle=None, chapters=None):
+                 source_video=None, rotate=None, subtitle=None, chapters=None, design=None, look=None, layout=None,
+                 texture="auto"):
         s.dir, s.out, s.tl, s.trans, s.hide_tag = clipdir, out_mp4, timeline, trans, hide_tag
+        s.design = design
+        s._history(look, layout, texture)
         s.show_tag = tag is not False and LAYOUT["top_tag"]
         s.tag = (tag if isinstance(tag, str) else None) or BRAND["tag"] or BRAND["name"]
         s.draw_sub = subtitle or (draw_subtitle if PORTRAIT else draw_subtitle_lower)
@@ -1552,6 +1791,67 @@ class Reel:
         s.chapters = sorted((timeline.o(src), title) for title, src in (chapters or []))
         s._level = None
         s.reported = s.check_glyphs(subs + [(title, src, "r") for title, src in (chapters or [])])
+
+    def _history(s, look, layout, texture="auto"):
+        """choose this clip's look / composition (the same one on every run of this clip folder), record it with the
+        props and transitions the script uses in the channel's design_history.json, and warn about recent props"""
+        try:
+            import importlib.util, time
+            spec = importlib.util.spec_from_file_location("reels_design_history", os.path.join(HERE, "design_history.py"))
+            DH = importlib.util.module_from_spec(spec); spec.loader.exec_module(DH)
+        except Exception as e:
+            print(f"[reels_lib] design history unavailable ({e!r})"); return
+        key = os.path.abspath(s.dir)
+        clips = DH.load(BRAND_DIR); mine = DH.entry_for(clips, key) or {}; recent = DH.recent(clips, key)
+        vary = (BRAND.get("style") or {}).get("vary", True) is not False
+        if look not in LOOKS:
+            look = mine.get("look") if mine.get("look") in LOOKS else (
+                DH.pick(list(LOOKS), [e.get("look") for e in recent], key) if vary else "ink")
+        if not (isinstance(layout, int) and 0 <= layout < 8):
+            layout = mine.get("layout") if isinstance(mine.get("layout"), int) and 0 <= mine["layout"] < 8 else (
+                DH.pick(list(range(8)), [e.get("layout") for e in recent], key) if vary else 0)
+        pool = TEXTURE_POOL.get(STYLE["background"], [None]) if vary and not FREE else [None]
+        if texture in TEXTURES or texture in (None, "none"):
+            texture = texture if texture in TEXTURES else None
+        elif "texture" in mine and (mine["texture"] in pool):
+            texture = mine["texture"]
+        else:
+            texture = DH.pick(pool, [e.get("texture") for e in recent], key)
+        VARY.update(look=look, layout=layout, texture=texture)
+        used = s._script_props()
+        kinds = sorted({("自訂" if callable(k) else k) for k in s.trans.values() if k != "cut"})
+        entry = dict(mine, key=key, out=os.path.basename(s.out), look=look, layout=layout, texture=texture, props=used, trans=kinds,
+                     preset=(BRAND.get("style") or {}).get("preset") or "", date=mine.get("date") or time.strftime("%Y-%m-%d"))
+        if s.design: entry["design"] = s.design
+        try: DH.save_entry(BRAND_DIR, entry)
+        except OSError as e: print(f"[reels_lib] could not write design_history.json ({e!r})")
+        print(f"[reels_lib] 這支的變化：插圖 {DH.LOOK_NAMES.get(look, look)}｜背景構圖 {layout}"
+              + (f"｜質感 {DH.TEXTURE_NAMES.get(texture, texture)}" if texture else "")
+              + ("" if vary else "（風格設定 vary=false，不自動變化）"))
+        again = [p for p in used if any(p in (e.get("props") or []) for e in recent)]
+        if again:
+            zh = DH.prop_names()
+            print("⚠ 這些道具最近 5 支用過，換別的會比較不膩：" + "、".join(f"{p}（{zh[p]}）" if p in zh else p for p in again)
+                  + f"\n  （python \"{os.path.join(HERE, 'design_history.py')}\" <素材資料夾> 看最近用過什麼）")
+        if FREE and not s.design:
+            print("⚠ 自由設計：在 Reel(..., design=\"一句話說這支的設計\") 記下這支的設計，下一支才會避開")
+
+    def _script_props(s):
+        """props.py functions the clip script calls (props.<name>), in order of first use"""
+        script = getattr(sys.modules.get("__main__"), "__file__", None)
+        if not (script and script.endswith(".py") and os.path.exists(script)): return []
+        import ast
+        names = []
+        try: tree = ast.parse(open(script, encoding="utf-8").read())
+        except SyntaxError: return []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "props" \
+                    and not node.attr.startswith("_"):
+                names.append((node.lineno, node.attr))
+        out = []
+        for _, n in sorted(names):
+            if n not in out: out.append(n)
+        return out
 
     def chapter_label(s, c, t, hold=4.5):
         """the small corner label of the chapter that started in the last `hold` seconds (draw it last in a scene)"""

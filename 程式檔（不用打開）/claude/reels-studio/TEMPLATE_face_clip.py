@@ -13,7 +13,8 @@ Check the channel's brand.json first: layout (title card / end card / pace) and 
 import math, os, sys, random
 sys.path.insert(0, os.path.join(os.path.expanduser("~"), ".claude", "reels-studio"))
 from reels_lib import *            # noqa: F401,F403
-import props
+import props   # the props in this template only show HOW to write a scene: pick your own, and avoid the ones
+               # `python design_history.py <material folder>` lists
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.abspath(os.path.join(HERE, "..", "..", "RECORDING.mp4"))   # <- the same file given to words.py

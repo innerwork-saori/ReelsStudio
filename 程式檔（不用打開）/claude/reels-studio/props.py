@@ -609,3 +609,21 @@ def plane(c):
 def note(c, col):
     c.drawLine(18, 30, 18, -60, P(INK, stroke=7)); c.drawLine(18, -60, 50, -45, P(INK, stroke=7))
     c.drawOval(skia.Rect.MakeXYWH(-14, 14, 36, 28), P(col)); c.drawOval(skia.Rect.MakeXYWH(-14, 14, 36, 28), P(INK, stroke=4))
+
+
+# ---- every prop above draws in the clip's illustration look (reels_lib VARY / PROP_DEPTH): wrap them ----
+def _scope_props():
+    import functools, inspect, reels_lib as _rl
+    g = globals()
+    for name, fn in list(g.items()):
+        if name.startswith("_") or not inspect.isfunction(fn) or fn.__module__ != __name__: continue
+        def wrap(fn):
+            @functools.wraps(fn)
+            def drawn(*a, **k):
+                _rl.PROP_DEPTH[0] += 1
+                try: return fn(*a, **k)
+                finally: _rl.PROP_DEPTH[0] -= 1
+            return drawn
+        g[name] = wrap(fn)
+
+_scope_props()

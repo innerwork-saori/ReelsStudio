@@ -9,6 +9,8 @@
 | `my-brand\BRAND.md` | 這個頻道給 agent 的說明：講者、受眾、文案語氣、hashtag、自由創作方向與參考帳號、長期偏好 |
 | `brand_template\` | 上面兩個檔的空白範本 |
 | `studio_ui.py` | 本機控制台（網頁）：用點選的方式改 brand.json／BRAND.md 並出樣張；看素材資料夾做到哪一步、播放成品、複製文案。只聽 127.0.0.1；桌面捷徑「Reels Studio」用 pythonw 開它。改 BRAND.md 時只動使用者改過的 `- 欄位：值` 那一行，其他內容保留 |
+| `design_history.py` | 設計紀錄：每支影片用過的道具、插圖畫法、背景構圖、轉場和設計方案，存在風格資料夾的 `design_history.json`（`clip.py` 執行時自動寫）。`python design_history.py <素材資料夾>` 列出最近幾支和這支該避開的道具；`reels_lib` 也靠它讓每支的畫法和構圖不一樣 |
+| `cut_tool.py` | 在對話裡改剪法（不開控制台）：只改一個資料夾、改存好的剪法、存進剪法、設風格預設的剪法、算出派工用的 brief。重用 `studio_ui.py` 的函式，寫出來的跟控制台一模一樣。`python cut_tool.py` 看用法 |
 | `ui\` | 控制台的頁面（`index.html`）與圖示 |
 | `brand_preview.py` | 依目前的品牌設定出一張樣張（標題卡、字幕、結尾卡、色票），並檢查品牌文字有沒有缺字 |
 | `fonts.py` | 列出這台電腦上有台灣繁體字形的字型並出樣本（`list`）、檢查缺字（`check`）、推薦免費字型（`free`） |
