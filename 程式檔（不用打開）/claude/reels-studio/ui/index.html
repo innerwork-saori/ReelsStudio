@@ -295,6 +295,8 @@
   footer .feedback p { margin: 0; }
   footer .subscribe { margin: 14px 0 18px; }
   footer .subscribe p { margin: 0; }
+  footer .tutorial { margin: 18px 0 0; }
+  footer .tutorial p { margin: 0; }
   footer .donate { background: var(--surface); color: var(--muted); font-weight: 400; }
   footer .author .thanks { margin-top: 10px; font-size: 13px; }
   footer .share { margin: 0 auto 16px; max-width: 560px; }
@@ -739,6 +741,9 @@
     <details><summary>我不知道從哪裡開始</summary>
       <p>回答兩個問題就好：你手上有什麼（長錄音或影片、自己拍的短片、只有想法），做好要放哪裡（IG／Shorts、YouTube 長片、兩個都要）。控制台會只給你那一條路，接著選資料夾、照步驟走。風格和剪法都有預設，不用先設定：做過一兩支、知道自己想要什麼樣子，再到「設定」固定下來。</p>
       <button class="btn ghost small" data-go="welcome">回答兩個問題</button> <button class="btn ghost small" data-go="make">去做影片</button> <button class="btn ghost small" data-go="map">看風格路線圖</button></details>
+    <details><summary>有教學影片嗎？</summary>
+      <p>有。YouTube 上的「ReelsStudio 影音剪輯小幫手」播放清單，用影片一步一步示範怎麼用。有新教學時會加進同一個清單。</p>
+      <a class="btn ghost small" href="https://www.youtube.com/playlist?list=PLPXt7SqQmNYk" target="_blank" rel="noopener">▶️ 看教學影片</a></details>
     <details><summary>有哪幾種做法？我該走哪一條？</summary>
       <p>都是同一套步驟挑著走：（寫稿）→ 逐字稿 → 挑精華或寫剪輯計畫 → 剪片 → 文案 → 發文包。常見的幾種：</p>
       <table class="phrases">
@@ -890,6 +895,10 @@
   <div class="feedback">
     <p>用起來出錯，或希望它多做什麼？告訴 Saori：</p>
     <a class="links" data-feedback href="https://docs.google.com/forms/d/e/1FAIpQLSdWIV_3ptRwTBoL3GLh4alJxA6L0DEKy4u_wg-2unI4IE4r8Q/viewform" target="_blank" rel="noopener">🐞 回報問題或提建議</a>
+  </div>
+  <div class="tutorial">
+    <p>想看實際操作一次？Saori 把怎麼用錄成了影片：</p>
+    <a class="links" href="https://www.youtube.com/playlist?list=PLPXt7SqQmNYk" target="_blank" rel="noopener">▶️ 看教學影片</a>
   </div>
   <div class="subscribe">
     <p>想在有新功能、新教學時收到通知？每月約 1–2 封，隨時可以取消：</p>
@@ -1173,7 +1182,9 @@ function openStuck(kind) {
         copy(out.textContent); } }, "複製這段話"),
       h("button", { class: "btn ghost", type: "button", onclick: () => { showTab("faq"); stuckDlg.close(); } }, "先看常見問題"),
       h("button", { class: "btn ghost", type: "button", onclick: () => stuckDlg.close() }, "關閉")),
-    h("p", { class: "muted small", style: "margin:12px 0 0" }, "問過 Claude 還是解決不了，或想建議新功能？",
+    h("p", { class: "muted small", style: "margin:12px 0 0" }, "想看實際怎麼操作？",
+      h("a", { href: "https://www.youtube.com/playlist?list=PLPXt7SqQmNYk", target: "_blank", rel: "noopener" }, "看教學影片"), "，跟著實際操作一次。"),
+    h("p", { class: "muted small", style: "margin:6px 0 0" }, "問過 Claude 還是解決不了，或想建議新功能？",
       h("a", { href: feedbackUrl(), target: "_blank", rel: "noopener" }, "回報給 Saori"), "（可以把上面那段一起貼上）"));
   draw();
   stuckDlg.showModal();

@@ -135,6 +135,9 @@
   .demo.wide { flex-basis: 460px; }
   .demo.wide .thumb { aspect-ratio: 16 / 9; }
   .demos-hint { text-align: center; color: var(--muted); font-size: 14px; margin: 0 auto; }
+  .tutorial { text-align: center; margin: 18px 0 0; }
+  .tutorial a { display: inline-block; padding: 10px 22px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+  .tutorial a:hover { filter: brightness(1.08); }
   @media print { .progress { position: static; } .ptop button { display: none; } }
   footer { margin-top: 56px; color: var(--muted); font-size: 15px; text-align: center; }
   footer .author { border-top: 1px solid var(--line); padding-top: 28px; margin-bottom: 20px; }
@@ -170,6 +173,7 @@
     <a class="demo wide" href="https://youtu.be/irLY35xtOVc" target="_blank" rel="noopener"><span class="thumb"><img src="https://i.ytimg.com/vi/irLY35xtOVc/hqdefault.jpg" alt="YouTube 長片範例" loading="lazy"><span class="play"></span></span>YouTube 長片範例</a>
   </div>
   <p class="demos-hint">做出來的影片長這樣，點一下會在 YouTube 播放。</p>
+  <p class="tutorial"><a href="https://www.youtube.com/playlist?list=PLPXt7SqQmNYk" target="_blank" rel="noopener">▶️ 看教學影片</a></p>
 </header>
 
 <div class="os" role="group" aria-label="你用的電腦">
@@ -304,7 +308,7 @@
 <div class="note warn" data-only="mac"><b class="t">遇到問題時</b>先跟 Claude 說哪裡怪怪的，它通常能找出原因。但請 Claude <b>不要修改 Reels Studio 的程式檔</b>（<span class="file">.py</span> 檔）：改了之後下次更新會被蓋掉，Saori 也很難幫你看問題。真的不能用時，請截圖回報給 Saori。</div>
 
 <h2 id="start"><span class="num">2</span>做第一支影片<span class="cnt" data-for="sec3"></span></h2>
-<p class="lead">不用先設定風格，裝好就能直接做。影片會先用「自由創作」的樣子和預設的剪法，之後想固定成自己的風格，再看第 3 章。</p>
+<p class="lead">不用先設定風格，裝好就能直接做。影片會先用「自由創作」的樣子和預設的剪法，之後想固定成自己的風格，再看第 3 章。想看實際操作一次，可以跟著<a href="https://www.youtube.com/playlist?list=PLPXt7SqQmNYk" target="_blank" rel="noopener">教學影片</a>做。</p>
 <ol class="todos" id="sec3">
   <li class="todo"><label class="tick"><input type="checkbox" id="c-first-folder"><span></span></label><div>
     <strong><label for="c-first-folder">1. 把錄音或影片放進一個資料夾</label></strong>

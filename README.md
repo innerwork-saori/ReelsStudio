@@ -44,6 +44,10 @@
 [![範例影片 1](https://img.youtube.com/vi/dUlQOnkEBcA/hqdefault.jpg)](https://youtube.com/shorts/dUlQOnkEBcA?feature=share)
 [![範例影片 2](https://img.youtube.com/vi/I-VEkYZTpO8/hqdefault.jpg)](https://youtube.com/shorts/I-VEkYZTpO8?feature=share)
 
+## 教學影片
+
+想看實際操作一次？[▶️ YouTube 播放清單：ReelsStudio 影音剪輯小幫手](https://www.youtube.com/playlist?list=PLPXt7SqQmNYk)，用影片一步一步示範怎麼用。
+
 安裝後桌面會有一個 **Reels Studio** 控制台：用點選的方式設定頻道的配色、字型、版面風格、版面規則和結尾卡，選要剪的片段，播放成品、一鍵複製文案。
 
 ### 版面風格：快速套版，或自由創作
