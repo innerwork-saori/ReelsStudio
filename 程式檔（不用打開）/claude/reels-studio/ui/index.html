@@ -2276,21 +2276,22 @@ function coverRow(r, c, video) {
 // Layers, lowest first: the 片型's defaults → a saved 剪法 → one folder's own changes. The same editor edits a 剪法
 // (剪法 tab) or a folder (剪片 step); a folder's changes show as 「只有這個資料夾」 and can be saved into its 剪法.
 const CX_SAMPLE = [   // a made-up 44-second talk: the timeline shows what the settings would do with it
-  { t0: 0, t1: 3, text: "為什麼你越努力，越覺得累？", tags: ["question"] },
+  { t0: 0, t1: 3, text: "為什麼你越努力，越覺得累？", tags: ["question", "opening"] },
   { t0: 3, t1: 8, text: "我遇過一個工程師，每天加班到十一點", tags: ["story"] },
   { t0: 8, t1: 13, text: "他說：我只是怕被淘汰", tags: ["quote", "turn"] },
   { t0: 13, t1: 19, text: "焦慮，像一個沒關緊的水龍頭", tags: ["metaphor"], pic: "水龍頭" },
   { t0: 19, t1: 27, text: "先看三個訊號：睡不好、不想點開訊息、週日晚上就開始煩", tags: ["list", "number"], num: "3 個訊號" },
-  { t0: 27, t1: 33, text: "累，不一定是你不夠好", tags: ["punch", "turn"] },
+  { t0: 27, t1: 33, text: "累，不一定是你不夠好", tags: ["punch", "turn", "slogan"] },
   { t0: 33, t1: 39, text: "可能只是，方向該換了", tags: ["metaphor"], pic: "岔路" },
   { t0: 39, t1: 44, text: "想聊聊的話，連結在個人檔案", tags: ["cta"] },
 ];
 const CX_DUR = 44;
 const CX_TRI = [["on", "一定用"], ["auto", "剪輯師判斷"], ["off", "不用"]];
 const CX_NAMES = { format: "影片類型", pace: "節奏", zoom_every: "推近", cards: "字卡多寡", visual: "畫面", motion: "動態", breath: "金句後留白",
-  max_cards: "字卡上限", rules: "規則", mod_punch: "跳接推近", mod_broll: "滿版插圖", mod_cutout: "去背大字", mod_pip: "子母畫面",
+  max_cards: "字卡上限", rules: "規則", mod_punch: "跳接推近", mod_broll: "滿版插圖", mod_cutout: "大字逐字砸下", mod_pip: "子母畫面",
   mod_trans: "轉場", mod_sfx: "音效", card_title: "問句標題卡", title_bg: "標題卡背景", card_quote: "引言字卡", card_list: "清單字卡",
-  card_number: "數字字卡", card_chapter: "章節卡" };
+  card_number: "數字字卡", card_chapter: "章節卡", card_stack: "卡片越疊越高", card_compare: "前後對比卡", card_receipt: "收據卡",
+  mod_tags: "重點詞浮標", mod_material: "同字異材快切", mod_wall: "情緒詞整面牆", mod_breakout: "破框而出" };
 const CX_DESC = { pace: v => ({ fast: "快", medium: "中", slow: "慢" })[v], zoom_every: v => v ? `每 ${v} 秒推近` : "不推近",
   cards: v => ["少", "適中", "多"][v], visual: v => ["人和字幕為主", "平衡", "插圖為主"][v], motion: v => ["沉穩", "適中", "活潑"][v],
   max_cards: v => `${v} 張`, breath: v => v ? "要" : "不要", title_bg: v => v === "photo" ? "圖庫照片" : "跟影片一樣", rules: v => `${v.length} 條` };
@@ -2318,11 +2319,13 @@ function cxChanges(over, format, max = 4) {
 }
 const CX_DIMS = [["format", "影片類型", "這是哪種影片"], ["craft", "節奏和推近", "畫面多久變一次"], ["mods", "效果", "會用哪些手法"], ["cards", "字卡", "會出現哪些字卡"]];
 const CX_KEYS = { craft: ["pace", "zoom_every", "cards", "visual", "motion", "breath", "max_cards", "rules"],
-  mods: ["mod_punch", "mod_broll", "mod_cutout", "mod_pip", "mod_trans", "mod_sfx"],
-  cards: ["card_title", "title_bg", "card_quote", "card_list", "card_number", "card_chapter"] };
+  mods: ["mod_punch", "mod_broll", "mod_cutout", "mod_pip", "mod_trans", "mod_sfx", "mod_tags", "mod_material", "mod_wall", "mod_breakout"],
+  cards: ["card_title", "title_bg", "card_quote", "card_list", "card_number", "card_chapter", "card_stack", "card_compare", "card_receipt"] };
 const CX_ACT_GATE = { titlecard: "card_title", quotecard: "card_quote", listcard: "card_list", numbercard: "card_number",
-  broll: "mod_broll", cutout: "mod_cutout", zoom: "mod_punch", pip: "mod_pip", sfx: "mod_sfx" };
-const CX_ACT_TRACK = { titlecard: "card", quotecard: "card", listcard: "card", numbercard: "card", broll: "base", cutout: "fx", zoom: "zoom", pip: "fx", sfx: "fx" };
+  broll: "mod_broll", cutout: "mod_cutout", zoom: "mod_punch", pip: "mod_pip", sfx: "mod_sfx",
+  stack: "card_stack", compare: "card_compare", receipt: "card_receipt", tags: "mod_tags", material: "mod_material", wall: "mod_wall", breakout: "mod_breakout" };
+const CX_ACT_TRACK = { titlecard: "card", quotecard: "card", listcard: "card", numbercard: "card", broll: "base", cutout: "fx", zoom: "zoom", pip: "fx", sfx: "fx",
+  stack: "card", compare: "card", receipt: "card", tags: "fx", material: "fx", wall: "fx", breakout: "fx" };
 const cxSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const CX = { depth: "lazy", dim: "format", t: 9, edit: null };
 try { CX.depth = localStorage.getItem("cx-depth") || "lazy"; } catch {}
@@ -2446,17 +2449,24 @@ const CX_PANELS = {
   mods: c => [h("h2", {}, "效果"), h("p", { class: "muted small", style: "margin:0 0 4px" }, "剪輯師手上有哪些手法。「剪輯師判斷」會照節奏和多寡決定用不用、用幾次。"),
     cxCtl(c, "mod_punch", "跳接推近", "露臉畫面的鏡頭放大", cxSeg(c, "mod_punch", CX_TRI)),
     cxCtl(c, "mod_broll", "滿版插圖", "講到抽象概念時切走", cxSeg(c, "mod_broll", CX_TRI)),
-    cxCtl(c, "mod_cutout", "去背大字", "金句變成疊在畫面上的大字", cxSeg(c, "mod_cutout", CX_TRI)),
+    cxCtl(c, "mod_cutout", "大字逐字砸下", "金句一個字一個字砸在畫面上", cxSeg(c, "mod_cutout", CX_TRI)),
     cxCtl(c, "mod_pip", "子母畫面", "主講人縮小放在插圖旁邊", cxSeg(c, "mod_pip", CX_TRI)),
     cxCtl(c, "mod_trans", "轉場", "換場時的圓形、滑動、推進", cxSeg(c, "mod_trans", CX_TRI), true),
-    cxCtl(c, "mod_sfx", "音效", "字卡和大字出現時的小音效", cxSeg(c, "mod_sfx", CX_TRI), true)],
+    cxCtl(c, "mod_sfx", "音效", "字卡和大字出現時的小音效", cxSeg(c, "mod_sfx", CX_TRI), true),
+    cxCtl(c, "mod_tags", "重點詞浮標", "方案名、步驟名變成小標籤，指著畫面上的東西", cxSeg(c, "mod_tags", CX_TRI)),
+    cxCtl(c, "mod_material", "同字異材快切", "主題詞換好幾種材質快速切換", cxSeg(c, "mod_material", CX_TRI)),
+    cxCtl(c, "mod_wall", "情緒詞整面牆", "反覆強調的詞鋪滿背景，露臉影片會站在字前面（第一次會下載 26 MB 的去背模型）", cxSeg(c, "mod_wall", CX_TRI)),
+    cxCtl(c, "mod_breakout", "破框而出", "主講人從相框裡探出來，只能用在露臉影片（一樣要去背模型）", cxSeg(c, "mod_breakout", CX_TRI))],
   cards: c => [h("h2", {}, "字卡"), h("p", { class: "muted small", style: "margin:0 0 4px" }, "字卡的外觀跟著右上角的風格，這裡只決定哪幾種會出現。"),
     cxCtl(c, "card_title", "問句標題卡", "開頭 3 秒的鉤子（原本在「風格」）", cxSeg(c, "card_title", CX_TRI)),
     cxCtl(c, "title_bg", "標題卡背景", "圖庫照片要先設定 Pexels 或 Unsplash 金鑰", cxSeg(c, "title_bg", [["paper", "跟影片一樣"], ["photo", "圖庫照片"]])),
     cxCtl(c, "card_quote", "引言字卡", "引用別人說的話", cxSeg(c, "card_quote", CX_TRI)),
     cxCtl(c, "card_list", "清單字卡", "講到「三個訊號」這種列舉", cxSeg(c, "card_list", CX_TRI)),
     cxCtl(c, "card_number", "數字字卡", "講到數字時放大", cxSeg(c, "card_number", CX_TRI)),
-    cxCtl(c, "card_chapter", "章節卡", "長一點的影片用來分段", cxSeg(c, "card_chapter", CX_TRI), true)],
+    cxCtl(c, "card_chapter", "章節卡", "長一點的影片用來分段", cxSeg(c, "card_chapter", CX_TRI), true),
+    cxCtl(c, "card_compare", "前後對比卡", "「以前 X，現在 Y」兩個數字比大小", cxSeg(c, "card_compare", CX_TRI)),
+    cxCtl(c, "card_stack", "卡片越疊越高", "事情越堆越多", cxSeg(c, "card_stack", CX_TRI)),
+    cxCtl(c, "card_receipt", "收據卡", "花了多少、省了多少，一項一項印出來", cxSeg(c, "card_receipt", CX_TRI))],
 };
 const cxLazy = c => [h("h2", {}, "兩個選擇就好"),
   h("p", { class: "muted small", style: "margin:0 0 12px" }, "其他交給剪輯師判斷，樣子照右上角的風格。之後想細調，切到「常用」或「全部」，這裡選的都會留著。"),
@@ -2486,7 +2496,7 @@ function cxEditor(c) {
     h("div", { class: "cx-head" },
       h("div", { class: "cx-depth", role: "group", "aria-label": "設定的詳細程度" }, [["lazy", "懶人"], ["mid", "常用"], ["full", "全部"]].map(([d, l]) =>
         h("button", { type: "button", "aria-pressed": CX.depth === d, onclick: () => { CX.depth = d; try { localStorage.setItem("cx-depth", d); } catch {} cxRender(c); } }, l))),
-      h("span", { class: "muted small" }, { lazy: "選兩樣，其他交給剪輯師", mid: "每一類四五個常用設定", full: "每一項，包括「當⋯⋯就⋯⋯」規則" }[CX.depth])),
+      h("span", { class: "muted small" }, { lazy: "選兩樣，其他交給剪輯師", mid: "每一類的常用設定", full: "每一項，包括「當⋯⋯就⋯⋯」規則" }[CX.depth])),
     h("div", { class: "cx-grid" + (lazy ? " lazy" : "") }, rail, h("div", {}, lazy ? cxLazy(c) : CX_PANELS[CX.dim](c)), pv.el));
   requestAnimationFrame(pv.draw);
   return out;
@@ -2498,14 +2508,15 @@ function cxPlan(c) {
   const boost = { fast: 1, medium: 0, slow: -1 }[v("pace")];
   const ok = (g, need) => v(g) === "on" || (v(g) === "auto" && need);
   const need = { card_title: true, card_quote: v("cards") + boost >= 1, card_list: v("cards") + boost >= 1, card_number: v("cards") + boost >= 2,
-    mod_broll: v("visual") + boost >= 1, mod_cutout: v("motion") >= 1, mod_punch: f !== "anim", mod_pip: v("visual") === 1, mod_sfx: v("motion") >= 2 };
+    mod_broll: v("visual") + boost >= 1, mod_cutout: v("motion") >= 1, mod_punch: f !== "anim", mod_pip: v("visual") === 1, mod_sfx: v("motion") >= 2,
+    card_stack: true, card_compare: true, card_receipt: true, mod_tags: true, mod_material: true, mod_wall: v("motion") >= 2, mod_breakout: v("motion") >= 1 };
   let left = v("max_cards");
   for (const s of CX_SAMPLE) for (const [trig, act] of v("rules")) {
     if (!s.tags.includes(trig)) continue;
     const g = CX_ACT_GATE[act], track = CX_ACT_TRACK[act];
     if (!ok(g, need[g])) continue;
     if (act === "titlecard" && s.t0 > 0) continue;
-    if ((act === "zoom" || act === "pip") && f === "anim") continue;
+    if (["zoom", "pip", "tags", "breakout"].includes(act) && f === "anim") continue;
     if (track === "card") { if (left <= 0 || ev.some(e => e.track === "card" && e.t0 === s.t0)) continue; left--; }
     ev.push({ track, act, t0: s.t0, t1: track === "zoom" ? s.t0 : s.t1, why: `${S.cut.triggers[trig]} → ${S.cut.actions[act]}`, s });
   }

@@ -16,6 +16,8 @@ RECENT = 5         # "recent" = the last 5 other clips of the channel
 # the rotation pools reels_lib chooses from (kept here so the report can name them)
 LOOK_NAMES = {"ink": "墨線平塗", "sketch": "手繪抖線", "tinted": "彩色描邊", "fine": "細線輕描"}
 TEXTURE_NAMES = {"wash": "水彩暈染", "cutout": "剪紙拼貼", "halftone": "網點印刷", "pencil": "鉛筆紙紋"}
+MOVE_NAMES = {"slam_words": "大字逐字砸下", "stack_cards": "卡片越疊越高", "callouts": "重點詞浮標", "compare": "前後對比加漲跌標",
+              "same_word": "同字異材快切", "receipt": "收據列印", "word_wall": "情緒詞整面牆", "breakout": "破框而出"}   # moves.py
 LAYOUT_COUNT = 8   # background compositions per background kind (0 = the original layout)
 
 
@@ -106,6 +108,7 @@ def report(path):
         if e.get("trans"): bits.append("轉場：" + "、".join(e["trans"]))
         print("  - " + "｜".join(b for b in bits if b))
         if e.get("props"): print("    道具：" + "、".join(name(p) for p in e["props"]))
+        if e.get("moves"): print("    招式：" + "、".join(MOVE_NAMES.get(m, m) for m in e["moves"]))
         if e.get("design"): print("    設計：" + e["design"].replace("\n", " ")[:200])
     key = os.path.abspath(path)
     avoid = sorted({p for e in recent(clips, key) for p in e.get("props") or []})

@@ -1773,7 +1773,7 @@ class Reel:
         s.show_tag = tag is not False and LAYOUT["top_tag"]
         s.tag = (tag if isinstance(tag, str) else None) or BRAND["tag"] or BRAND["name"]
         s.draw_sub = subtitle or (draw_subtitle if PORTRAIT else draw_subtitle_lower)
-        s.src_video, s.rotate = source_video, rotate
+        s.src_video, s.rotate, s._cutter = source_video, rotate, None
         s.scenes = scenes
         s.start = {n: st for n, st, _ in scenes}
         s.subs = [(txt, timeline.o(src), who) for txt, src, who in subs]
@@ -1818,9 +1818,9 @@ class Reel:
         else:
             texture = DH.pick(pool, [e.get("texture") for e in recent], key)
         VARY.update(look=look, layout=layout, texture=texture)
-        used = s._script_props()
+        used, moves = s._script_props(), s._script_props("moves")
         kinds = sorted({("自訂" if callable(k) else k) for k in s.trans.values() if k != "cut"})
-        entry = dict(mine, key=key, out=os.path.basename(s.out), look=look, layout=layout, texture=texture, props=used, trans=kinds,
+        entry = dict(mine, key=key, out=os.path.basename(s.out), look=look, layout=layout, texture=texture, props=used, moves=moves, trans=kinds,
                      preset=(BRAND.get("style") or {}).get("preset") or "", date=mine.get("date") or time.strftime("%Y-%m-%d"))
         if s.design: entry["design"] = s.design
         try: DH.save_entry(BRAND_DIR, entry)
@@ -1833,11 +1833,14 @@ class Reel:
             zh = DH.prop_names()
             print("⚠ 這些道具最近 5 支用過，換別的會比較不膩：" + "、".join(f"{p}（{zh[p]}）" if p in zh else p for p in again)
                   + f"\n  （python \"{os.path.join(HERE, 'design_history.py')}\" <素材資料夾> 看最近用過什麼）")
+        last = recent[-1].get("moves") or [] if recent else []
+        if any(m in last for m in moves):
+            print("⚠ 上一支剛用過這些招式，能換就換：" + "、".join(DH.MOVE_NAMES.get(m, m) for m in moves if m in last))
         if FREE and not s.design:
             print("⚠ 自由設計：在 Reel(..., design=\"一句話說這支的設計\") 記下這支的設計，下一支才會避開")
 
-    def _script_props(s):
-        """props.py functions the clip script calls (props.<name>), in order of first use"""
+    def _script_props(s, module="props"):
+        """props.py (or moves.py) functions the clip script calls (props.<name>), in order of first use"""
         script = getattr(sys.modules.get("__main__"), "__file__", None)
         if not (script and script.endswith(".py") and os.path.exists(script)): return []
         import ast
@@ -1845,7 +1848,7 @@ class Reel:
         try: tree = ast.parse(open(script, encoding="utf-8").read())
         except SyntaxError: return []
         for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "props" \
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == module \
                     and not node.attr.startswith("_"):
                 names.append((node.lineno, node.attr))
         out = []
@@ -1922,6 +1925,17 @@ class Reel:
         z = zoom * (punch if s.tl.keep_index(t) % 2 else 1.0)
         draw_media(c, img, rect=rect, radius=radius, zoom=(z, z), pan=((0, 0), (0, 0)), grade=grade, alpha=alpha,
                    card=card, focus=focus)
+
+    def cutout(s, c, t, rect=(0, 0, W, H), focus=(0.5, 0.4), zoom=1.0, punch=1.0, alpha=1.0):
+        """The speaker without the background (matte.py, on this computer), placed exactly like R.face() with the same
+        rect / focus / zoom / punch: draw something in between and it sits BEHIND the speaker. About 0.3-1 s per frame,
+        so keep these scenes short. First use downloads a 25.9 MB model."""
+        assert s.src_video, "Reel(..., source_video=<recording>) is needed for cut-outs"
+        import matte
+        if s._cutter is None: s._cutter = matte.Cutter()
+        img = s._cutter.cut(video(s.src_video, loop=False, rotate=s.rotate).frame_at(s.tl.src(t)), s.tl.src(t))
+        z = zoom * (punch if s.tl.keep_index(t) % 2 else 1.0)
+        draw_media(c, img, rect=rect, zoom=(z, z), pan=((0, 0), (0, 0)), alpha=alpha, focus=focus)
 
     def _draw(s, c, i, t):
         n, st, fn = s.scenes[i]

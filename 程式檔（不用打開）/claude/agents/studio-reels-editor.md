@@ -22,6 +22,7 @@ effort: xhigh
 - `TEMPLATE_face_clip.py`：露臉模式範本（素材是主講人自己拍的影片，可以混插圖）。
 - `TEMPLATE_youtube_clip.py`：YouTube 長片範本（16:9，整支保留；露臉或純錄音）。
 - `auto_keeps.py`：長片的第一版 KEEPS（只縮短長停頓），見下面「YouTube 長片」。
+- `moves.py`：8 種現成招式（大字砸下、卡片疊高、浮標、前後對比、同字異材、收據、整面牆、破框），寫法見 STYLE.md 第 14 節；`matte.py`：人像去背，給 `R.cutout()` 用。
 - `TEMPLATE_cards_clip.py`：純字卡模式範本（沒有錄音：`text_cards()` 依字數排出每張字卡的時間，影片是無聲的）。
 - `pexels.py`：Pexels 照片／影片搜尋與下載；`unsplash.py`：Unsplash 照片搜尋與下載（用法見各檔檔頭；規則見 STYLE.md 第 9 節）。沒有設定 `PEXELS_API_KEY` 就不用 Pexels，沒有設定 `UNSPLASH_ACCESS_KEY` 就不用 Unsplash；兩個都沒有就只用插圖。
 
@@ -61,6 +62,7 @@ effort: xhigh
    - 結尾：`layout.end_card` 為 false 時，SCENES 不放 end 場景（`Timeline` 會自動不留結尾卡的時間）。
    - 字幕 SUBS：每行不超過 `SUB_MAX` 字（字幕大小 小 13／中 12／大 10），關鍵字【】，第二位講者用 `"h"` 或名字。
    - 場景規劃：先列出「這句話在講什麼 → 用什麼畫面（露臉／自己畫／props 物件／實拍素材）→ 元素之間怎麼互動」，依剪法的節奏每 2–3 秒（快）、3–4 秒（中）或 4–6 秒（慢）要有新場景或新節拍（露臉段落見第 10 節）；先想最貼切的畫面再找 props，不要每支都用同樣幾個物件（STYLE.md 第 3 節第 13 點），用 `R.L(scene, 原始秒數)` 讓動作對齊說話的字。跑 `clip.py sheet` 時如果印出「⚠ 這些道具最近 5 支用過」，換掉那些道具再看一次。抽象概念一律做**滿版 B-roll**。**自己畫的插圖絕不畫人、臉、手、剪影、火柴人**。
+   - **招式**（`moves.py`，STYLE.md 第 14 節）：剪法 brief 的「招式寫法」列出這支可以用的。先逐句找適合的句子再挑，沒有合適的句子就不用；`beats` 用 `R.L()` 對齊說話的字，數字只用錄音裡說過的。露臉影片要用「整面牆」或「破框」時，先用 `python "{{STUDIO}}\matte.py" test <影片> <秒數> <clipdir>\matte.png` 看去背邊緣，不乾淨就換別招。
    - 露臉模式：`Reel(..., source_video=<素材>)`，用 `R.face(c, t, focus=..., punch=1.12)`；先用 `python clip.py preview 4` 看臉在畫面哪裡，再設 `FOCUS`。
    - 要用 Pexels 時：`python "{{STUDIO}}\pexels.py" search photos|videos "<英文關鍵字>" "<clipdir>"` → 用 Read 看 `assets\_previews\` 的預覽挑選 → `pexels.py get photo|video <id> "<clipdir>"`。
    - 要用 Unsplash 時（只有照片）：`python "{{STUDIO}}\unsplash.py" search "<英文關鍵字>" "<clipdir>"` → 看預覽挑選 → `unsplash.py get <id> "<clipdir>"`。兩個金鑰都有時，找照片可以兩邊都搜再挑；影片只能用 Pexels。
